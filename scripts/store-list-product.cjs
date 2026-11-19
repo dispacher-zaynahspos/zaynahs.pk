@@ -416,7 +416,14 @@ async function listProducts(config, options) {
 
     const fbt = crossLinkPool.filter(id => id !== p.id);
     const rawSizes = p.sizes || defaultSampleSizes;
-    const itemSizes = rawSizes.map((s, idx) => (typeof s === "string" ? { size: s, sort_order: idx + 1 } : s));
+    const defaultVariantStock = p.variant_stock !== undefined ? Number(p.variant_stock) : 100;
+    const itemSizes = rawSizes.map((s, idx) => {
+      if (typeof s === "string") {
+        return { size: s, sort_order: idx + 1, stock: defaultVariantStock };
+      }
+      return { ...s, stock: s.stock !== undefined ? Number(s.stock) : defaultVariantStock };
+    });
+    const totalItemStock = itemSizes.reduce((acc, curr) => acc + (Number(curr.stock) || 0), 0);
 
     productRows.push({
       id: p.id,
@@ -428,7 +435,7 @@ async function listProducts(config, options) {
       compare_price: comparePrice,
       cost: cost,
       category_id: p.category_id || sample.category_id,
-      stock: itemSizes.length * 100,
+      stock: p.stock !== undefined ? Number(p.stock) : totalItemStock,
       has_variants: true,
       is_featured: true,
       is_service: false,
@@ -458,7 +465,7 @@ async function listProducts(config, options) {
         color: null,
         price: price,
         compare_price: comparePrice,
-        stock: 100,
+        stock: Number(s.stock !== undefined ? s.stock : defaultVariantStock),
         active: true,
         sort_order: s.sort_order || 1,
         inventory_threshold: 0,
