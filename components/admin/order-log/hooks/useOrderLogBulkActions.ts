@@ -1,11 +1,12 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import React from 'react';
 import { Order } from '@/lib/types';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { createClient } from '@/lib/supabase/client';
 import { updateOrderStatusSafe, deleteOrderSafe } from '@/lib/services/orders';
 import { toast } from 'sonner';
+import { invalidateOrdersCache } from '../ordersCache';
 
 export function useOrderLogBulkActions(
   selectedOrderIds: string[],
@@ -13,15 +14,20 @@ export function useOrderLogBulkActions(
   setOrders: React.Dispatch<React.SetStateAction<Order[]>>,
   setIsRefreshing: (refreshing: boolean) => void
 ) {
-  const router = useRouter();
   const { confirm } = useConfirm();
 
-  const handleBulkFulfil = async () => {
-    if (selectedOrderIds.length === 0) return;
-    setIsRefreshing(true);
+  // Optimistic status update: update local state immediately, then write to DB in background.
+  const optimisticUpdateStatus = async (ids: string[], newStatus: string, successMsg: string) => {
+    // 1. Optimistically patch local state — zero perceived lag
+    setOrders(prev => prev.map(o =>
+      ids.includes(o.id) ? { ...o, status: newStatus as Order['status'] } : o
+    ));
+    setSelectedOrderIds([]);
+
     try {
       const supabase = createClient();
-      for (const id of selectedOrderIds) {
+      // Fire all updates in parallel (no sequential loop)
+      const updates = ids.map(async id => {
         const { data: currentOrder } = await supabase
           .from('orders')
           .select('status, status_logs')
@@ -31,65 +37,40 @@ export function useOrderLogBulkActions(
         const newLog = {
           id: crypto.randomUUID(),
           type: 'status_change',
-          message: `Order status updated to shipped (Bulk Fulfillment)`,
-          notes: `Status changed from ${currentOrder?.status} to shipped`,
+          message: `Order status updated to ${newStatus}`,
+          notes: `Status changed from ${currentOrder?.status ?? 'unknown'} to ${newStatus}`,
           createdAt: new Date().toISOString(),
         };
-        await supabase
+        return supabase
           .from('orders')
-          .update({
-            status: 'shipped',
-            status_logs: [...currentLogs, newLog],
-          })
+          .update({ status: newStatus, status_logs: [...currentLogs, newLog] })
           .eq('id', id);
-      }
-      toast.success(`Successfully marked ${selectedOrderIds.length} orders as fulfilled`);
-      setSelectedOrderIds([]);
-      router.refresh();
+      });
+      await Promise.all(updates);
+      toast.success(successMsg);
+      invalidateOrdersCache(); // Bust memory cache so next fetch reflects new data
     } catch (err) {
       console.error(err);
-      toast.error('Failed to update orders');
-    } finally {
-      setIsRefreshing(false);
+      toast.error('Failed to update orders — please refresh');
     }
+  };
+
+  const handleBulkFulfil = async () => {
+    if (selectedOrderIds.length === 0) return;
+    await optimisticUpdateStatus(
+      selectedOrderIds,
+      'shipped',
+      `Marked ${selectedOrderIds.length} order(s) as fulfilled`
+    );
   };
 
   const handleBulkUnfulfil = async () => {
     if (selectedOrderIds.length === 0) return;
-    setIsRefreshing(true);
-    try {
-      const supabase = createClient();
-      for (const id of selectedOrderIds) {
-        const { data: currentOrder } = await supabase
-          .from('orders')
-          .select('status, status_logs')
-          .eq('id', id)
-          .single();
-        const currentLogs = currentOrder?.status_logs || [];
-        const newLog = {
-          id: crypto.randomUUID(),
-          type: 'status_change',
-          message: `Order status updated to pending (Bulk Unfulfillment)`,
-          notes: `Status changed from ${currentOrder?.status} to pending`,
-          createdAt: new Date().toISOString(),
-        };
-        await supabase
-          .from('orders')
-          .update({
-            status: 'pending',
-            status_logs: [...currentLogs, newLog],
-          })
-          .eq('id', id);
-      }
-      toast.success(`Successfully marked ${selectedOrderIds.length} orders as unfulfilled`);
-      setSelectedOrderIds([]);
-      router.refresh();
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to update orders');
-    } finally {
-      setIsRefreshing(false);
-    }
+    await optimisticUpdateStatus(
+      selectedOrderIds,
+      'pending',
+      `Marked ${selectedOrderIds.length} order(s) as unfulfilled`
+    );
   };
 
   const handleBulkCancel = async () => {
@@ -101,22 +82,20 @@ export function useOrderLogBulkActions(
       confirmText: 'Cancel Orders',
     });
     if (!confirmed) return;
-    setIsRefreshing(true);
+
+    // Optimistic: update status locally
+    setOrders(prev => prev.map(o =>
+      selectedOrderIds.includes(o.id) ? { ...o, status: 'cancelled' as Order['status'] } : o
+    ));
+    setSelectedOrderIds([]);
+
     try {
-      for (const id of selectedOrderIds) {
-        const res = await updateOrderStatusSafe(id, 'cancelled');
-        if (!res.success) {
-          console.error(`Failed to cancel order ${id}:`, res.error);
-        }
-      }
-      toast.success(`Successfully cancelled ${selectedOrderIds.length} orders`);
-      setSelectedOrderIds([]);
-      router.refresh();
+      await Promise.all(selectedOrderIds.map(id => updateOrderStatusSafe(id, 'cancelled')));
+      toast.success(`Cancelled ${selectedOrderIds.length} order(s)`);
+      invalidateOrdersCache();
     } catch (err) {
       console.error(err);
-      toast.error('Failed to cancel orders');
-    } finally {
-      setIsRefreshing(false);
+      toast.error('Some orders failed to cancel — please refresh');
     }
   };
 
@@ -129,23 +108,18 @@ export function useOrderLogBulkActions(
       confirmText: 'Move to Trash',
     });
     if (!confirmed) return;
-    setIsRefreshing(true);
-    try {
-      for (const id of selectedOrderIds) {
-        const res = await deleteOrderSafe(id);
-        if (!res.success) {
-          console.error(`Failed to trash order ${id}:`, res.error);
-        }
-      }
 
-      toast.success(`Moved ${selectedOrderIds.length} orders to trash`);
-      setOrders((prev) => prev.filter((o) => !selectedOrderIds.includes(o.id)));
-      setSelectedOrderIds([]);
+    // Optimistic: remove rows immediately — instant visual feedback
+    setOrders(prev => prev.filter(o => !selectedOrderIds.includes(o.id)));
+    setSelectedOrderIds([]);
+
+    try {
+      await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
+      toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
+      invalidateOrdersCache();
     } catch (err) {
       console.error(err);
-      toast.error('Failed to move orders to trash');
-    } finally {
-      setIsRefreshing(false);
+      toast.error('Some orders failed to trash — please refresh');
     }
   };
 

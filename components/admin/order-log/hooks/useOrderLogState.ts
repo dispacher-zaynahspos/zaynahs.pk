@@ -11,6 +11,12 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { mapOrderRow, isOrderPaid, isOrderUnfulfilled, isOrderFulfilled, OrderRow } from '../orderLogUtils';
 import { useOrderLogBulkActions } from './useOrderLogBulkActions';
+import {
+  buildOrdersCacheKey,
+  getCachedOrders,
+  setCachedOrders,
+  invalidateOrdersCache,
+} from '../ordersCache';
 import { playOrderChime } from '@/lib/utils/orderChime';
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
 
@@ -379,6 +385,15 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
     tab = activeTab,
     stFilter = statusFilter
   ) => {
+    // ── Cache hit: show immediately, skip DB ──────────────────────────────
+    const cacheKey = buildOrdersCacheKey(filter, startDate, endDate, page, rpp, tab, stFilter);
+    const cached = getCachedOrders(cacheKey);
+    if (cached) {
+      setOrders(cached.orders as Order[]);
+      setTotalRows(cached.count);
+      return; // No loading state needed — instant
+    }
+
     setIsRefreshing(true);
     try {
       const supabase = createClient();
@@ -443,8 +458,15 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
 
       const { data, error, count } = await query;
       if (error) throw error;
-      if (data) setOrders(data.map(mapOrderRow));
-      if (count !== null) setTotalRows(count);
+      if (data) {
+        const mapped = data.map(mapOrderRow);
+        setOrders(mapped);
+        const total = count ?? mapped.length;
+        setTotalRows(total);
+        // ── Cache write ─────────────────────────────────────────────────
+        const cacheKey = buildOrdersCacheKey(filter, startDate, endDate, page, rpp, tab, stFilter);
+        setCachedOrders(cacheKey, mapped, total);
+      }
     } catch (err) {
       console.error(err);
       toast.error('Failed to load orders');
@@ -503,11 +525,14 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
             });
             playOrderChime();
             toast.info(`New Order received: ${newOrder.order_number}`);
+            invalidateOrdersCache(); // new order → bust stale counts/pages
           } else if (payload.eventType === 'UPDATE') {
             const updatedOrder = mapOrderRow(payload.new as unknown as OrderRow);
             setOrders(prev => prev.map(o => o.id === updatedOrder.id ? updatedOrder : o));
+            invalidateOrdersCache(); // updated order status → bust stale cache
           } else if (payload.eventType === 'DELETE') {
             setOrders(prev => prev.filter(o => o.id !== payload.old.id));
+            invalidateOrdersCache();
           }
         }
       )
