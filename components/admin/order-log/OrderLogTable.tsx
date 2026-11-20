@@ -22,6 +22,74 @@ interface OrderLogTableProps {
   totalRows: number;
   handleRowsPerPageChange: (newRpp: number) => void;
   goToPage: (page: number) => void;
+  isLoading?: boolean;
+}
+
+// Skeleton row count — matches a typical page of orders so layout doesn't jump
+const SKELETON_ROWS = 8;
+
+function OrderLogSkeleton({ rowsPerPage }: { rowsPerPage: number }) {
+  const count = Math.min(rowsPerPage, SKELETON_ROWS);
+  return (
+    <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden animate-pulse">
+      {/* Desktop skeleton table */}
+      <div className="hidden md:block">
+        <table className="w-full table-fixed text-left text-sm">
+          <thead className="text-[12px] font-semibold text-gray-500 bg-gray-50/50 dark:bg-white/5 border-b border-gray-200 dark:border-gray-800">
+            <tr>
+              <th className="py-2.5 px-2 w-9" />
+              <th className="py-2.5 px-2.5 w-28"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-16" /></th>
+              <th className="py-2.5 px-2 w-24"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-14" /></th>
+              <th className="py-2.5 px-2.5"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20" /></th>
+              <th className="py-2.5 px-2 w-24"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-16" /></th>
+              <th className="py-2.5 px-2 w-24"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-14" /></th>
+              <th className="py-2.5 px-2 w-28"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-20" /></th>
+              <th className="py-2.5 px-2 w-20"><div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-10" /></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
+            {Array.from({ length: count }).map((_, i) => (
+              <tr key={i} className="align-middle">
+                <td className="py-3 px-2 w-9"><div className="h-3.5 w-3.5 bg-gray-200 dark:bg-gray-700 rounded mx-auto" /></td>
+                <td className="py-3 px-2.5 w-28"><div className="h-3.5 bg-gray-200 dark:bg-gray-700 rounded w-20" /></td>
+                <td className="py-3 px-2 w-24">
+                  <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-16 mb-1.5" />
+                  <div className="h-2.5 bg-gray-100 dark:bg-gray-800 rounded w-12" />
+                </td>
+                <td className="py-3 px-2.5"><div className="h-3.5 bg-gray-200 dark:bg-gray-700 rounded w-28" /></td>
+                <td className="py-3 px-2 w-24"><div className="h-3.5 bg-gray-200 dark:bg-gray-700 rounded w-16" /></td>
+                <td className="py-3 px-2 w-24"><div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full w-14" /></td>
+                <td className="py-3 px-2 w-28"><div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full w-20" /></td>
+                <td className="py-3 px-2 w-20"><div className="h-3.5 bg-gray-200 dark:bg-gray-700 rounded w-12" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {/* Mobile skeleton cards */}
+      <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800/80">
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className="p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-20" />
+              <div className="h-3 bg-gray-100 dark:bg-gray-800 rounded w-24" />
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-32" />
+              <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-16" />
+            </div>
+            <div className="flex items-center justify-between pt-1 border-t border-gray-100 dark:border-gray-800/80">
+              <div className="flex gap-1.5">
+                <div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full w-20" />
+                <div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full w-14" />
+              </div>
+              <div className="h-3.5 bg-gray-200 dark:bg-gray-700 rounded w-14" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function OrderLogTable({
@@ -35,6 +103,7 @@ export function OrderLogTable({
   totalRows,
   handleRowsPerPageChange,
   goToPage,
+  isLoading = false,
 }: OrderLogTableProps) {
   const router = useRouter();
   const [quickViewOrder, setQuickViewOrder] = useState<Order | null>(null);
@@ -48,6 +117,11 @@ export function OrderLogTable({
       }
     }
   }, [sortedOrders]);
+
+  // Show skeleton while loading (date/tab/filter change)
+  if (isLoading) {
+    return <OrderLogSkeleton rowsPerPage={rowsPerPage} />;
+  }
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {

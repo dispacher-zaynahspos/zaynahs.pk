@@ -361,6 +361,7 @@ export default function OrderLog({ initialOrders, settings, initialFailedAttempt
         totalRows={o.totalRows}
         handleRowsPerPageChange={o.handleRowsPerPageChange}
         goToPage={o.goToPage}
+        isLoading={o.isRefreshing}
       />
 
       {/* Hide scrollbar styling */}
