@@ -140,10 +140,15 @@ async function getExistingMetaItemsForProduct(
 /**
  * Syncs a single product (including its variants) to Meta Catalog.
  * Results are written to meta_sync_log — NOT to products table.
+ *
+ * @param skipGhostCleanup - Skip the 2 extra GET requests to Meta for ghost cleanup.
+ *   Set to true for webhook-triggered per-product syncs to avoid rate limiting.
+ *   Only set to false for explicit manual/bulk syncs where full cleanup is needed.
  */
 export async function syncProductToMeta(
   product: Product,
-  action: 'UPDATE' | 'DELETE' = 'UPDATE'
+  action: 'UPDATE' | 'DELETE' = 'UPDATE',
+  skipGhostCleanup = false
 ): Promise<{ success: boolean; error?: unknown }> {
   try {
     if (process.env.DISABLE_META_SYNC === 'true') {
@@ -172,13 +177,11 @@ export async function syncProductToMeta(
       return { success: true, error: 'Meta Catalog Sync is disabled' };
     }
 
-    // 3. Reconcile existing Meta items to guarantee zero ghost variants or stale images survive
-    const existingMetaItems = await getExistingMetaItemsForProduct(
-      product.id,
-      catalogId,
-      accessToken,
-      apiVersion
-    );
+    // 3. Reconcile existing Meta items to guarantee zero ghost variants or stale images survive.
+    // Ghost cleanup makes 2 extra GET requests to Meta — skip for webhook-triggered syncs to avoid rate limiting.
+    const existingMetaItems = skipGhostCleanup
+      ? []
+      : await getExistingMetaItemsForProduct(product.id, catalogId, accessToken, apiVersion);
 
     let requests: MetaBatchRequest[] = [];
     const activeVariants = product.variants ? product.variants.filter(v => v.active) : [];
@@ -239,18 +242,32 @@ export async function syncProductToMeta(
       return { success: true };
     }
 
-    // 4. Send API request to Meta Graph API
+    // 4. Send API request to Meta Graph API with retry & backoff for rate limits
     // item_type must be at the TOP LEVEL of the batch body — not inside individual item data
     const url = `https://graph.facebook.com/${apiVersion}/${catalogId}/items_batch`;
-    const response = await fetch(`${url}?access_token=${accessToken}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item_type: 'PRODUCT_ITEM', requests })
-    });
+    let result: { error?: { message?: string; code?: number } } | null = null;
+    let lastErrMsg = '';
 
-    const result = await response.json();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const response = await fetch(`${url}?access_token=${accessToken}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_type: 'PRODUCT_ITEM', requests })
+      });
 
-    if (result.error) {
+      result = await response.json();
+
+      if (result?.error && (response.status === 429 || result.error.code === 32 || result.error.code === 613 || result.error.message?.includes('too many calls'))) {
+        const backoff = 3000 * Math.pow(2, attempt);
+        console.warn(`[MetaSync] Rate limited on product ${product.id}, attempt ${attempt + 1}. Waiting ${backoff}ms...`);
+        await new Promise(resolve => setTimeout(resolve, backoff));
+        continue;
+      }
+
+      break;
+    }
+
+    if (result?.error) {
       const errDetail = result.error.message || JSON.stringify(result.error);
       console.error('[MetaSync] Graph API error:', errDetail);
       await logSyncResult(product.id, 'error', action, errDetail);
@@ -353,33 +370,62 @@ export async function bulkSyncProductsToMeta(
       return { success: true, totalSynced: 0, errors: [] };
     }
 
-    // 4. Batch submit in chunks of 50
-    const chunkSize = 50;
+    // 4. Batch submit in chunks of 250 with delay + exponential backoff to avoid Meta rate limits
+    // Meta's batch catalog API enforces strict per-catalog call rate limits (calls/hour).
+    // Packing up to 250 items per batch minimizes the total number of API calls, preventing rate limit lockouts.
+    const chunkSize = 250;
+    const INTER_BATCH_DELAY_MS = 3000; // 3 seconds between batches
+    const MAX_RETRIES = 3;
     const errors: string[] = [];
     let totalSynced = 0;
     const successProductIds = new Set<string>();
+
+    const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
     for (let i = 0; i < allRequests.length; i += chunkSize) {
       const chunk = allRequests.slice(i, i + chunkSize);
       const chunkProductIds = productIdForChunk.slice(i, i + chunkSize);
 
+      // Inter-batch delay (skip for the very first chunk)
+      if (i > 0) {
+        await sleep(INTER_BATCH_DELAY_MS);
+      }
+
       const url = `https://graph.facebook.com/${apiVersion}/${catalogId}/items_batch`;
-      const response = await fetch(`${url}?access_token=${accessToken}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // item_type must be at the TOP LEVEL of the batch body
-        body: JSON.stringify({ item_type: 'PRODUCT_ITEM', requests: chunk })
-      });
 
-      const result = await response.json();
+      let result: { error?: { message?: string; code?: number } } | null = null;
+      let lastErrMsg = '';
 
-      if (result.error) {
-        const errMsg = result.error.message || JSON.stringify(result.error);
-        errors.push(errMsg);
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        const response = await fetch(`${url}?access_token=${accessToken}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          // item_type must be at the TOP LEVEL of the batch body
+          body: JSON.stringify({ item_type: 'PRODUCT_ITEM', requests: chunk })
+        });
+
+        result = await response.json();
+
+        // Rate-limit: exponential backoff (4s, 8s, 16s)
+        if (result?.error && (response.status === 429 || result.error.code === 32 || result.error.code === 613 || result.error.message?.includes('too many calls'))) {
+          const backoff = 4000 * Math.pow(2, attempt);
+          console.warn(`[MetaSync] Rate limited on chunk ${i / chunkSize + 1}, attempt ${attempt + 1}. Waiting ${backoff}ms...`);
+          await sleep(backoff);
+          continue;
+        }
+
+        break; // success or non-retriable error
+      }
+
+      if (result?.error) {
+        lastErrMsg = result.error.message || JSON.stringify(result.error);
+        errors.push(lastErrMsg);
         chunkProductIds.forEach(id => errorProductIds.add(id));
+        console.error(`[MetaSync] Chunk ${i / chunkSize + 1} failed after retries: ${lastErrMsg}`);
       } else {
         totalSynced += chunk.length;
         chunkProductIds.forEach(id => successProductIds.add(id));
+        console.log(`[MetaSync] Chunk ${i / chunkSize + 1}/${Math.ceil(allRequests.length / chunkSize)} synced (${chunk.length} items).`);
       }
     }
 
