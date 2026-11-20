@@ -6,6 +6,7 @@ import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse, revalida
 import { SHOP_CATEGORY_ID } from '@/lib/config/singleton-ids';
 import { getProductById, getAllProductsAdmin } from './queries';
 import { slugify } from '@/lib/utils/slugify';
+import { syncProductIdToMeta, bulkSyncProductIdsToMeta } from '@/lib/meta/syncProduct';
 
 /**
  * RULE D13/SEO — canonical slug WRITE-BOUNDARY sanitizer (SSOT).
@@ -183,6 +184,8 @@ export async function createProductAction(
       ? [updatedProduct.category.slug]
       : ((updatedProduct as { categories?: { slug?: string }[] }).categories || []).map(c => c.slug).filter((s): s is string => Boolean(s));
     await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
+    // Real-time Meta Catalog sync in background
+    syncProductIdToMeta(productId, 'UPDATE').catch(() => {});
     return updatedProduct;
   } catch (error) {
     console.error('[products] createProductAction failed:', error);
@@ -445,6 +448,8 @@ export async function updateProductAction(
       ? [updatedProduct.category.slug]
       : ((updatedProduct as { categories?: { slug?: string }[] }).categories || []).map(c => c.slug).filter((s): s is string => Boolean(s));
     await revalidateProduct(updatedProduct.slug, 'UPDATED', catSlugs);
+    // Real-time Meta Catalog sync in background
+    syncProductIdToMeta(id, 'UPDATE').catch(() => {});
     return updatedProduct;
   } catch (error) {
     console.error('[products] updateProductAction failed:', error);
@@ -538,6 +543,12 @@ export async function updateProductFieldsAction(
     if (prodData?.slug) {
       await revalidateProduct(prodData.slug);
     }
+    // Real-time Meta Catalog sync in background
+    if (fields.is_active === false) {
+      syncProductIdToMeta(id, 'DELETE').catch(() => {});
+    } else {
+      syncProductIdToMeta(id, 'UPDATE').catch(() => {});
+    }
   } catch (error) {
     console.error('[products] updateProductFieldsAction failed:', error);
     throw error;
@@ -575,6 +586,8 @@ export async function deleteProductAction(id: string): Promise<void> {
     if (prodData?.slug) {
       await revalidateProduct(prodData.slug, 'DELETED');
     }
+    // Real-time Meta Catalog DELETE sync in background
+    syncProductIdToMeta(id, 'DELETE').catch(() => {});
   } catch (error) {
     console.error('[products] deleteProductAction failed:', error);
     throw error;
@@ -613,11 +626,10 @@ export async function bulkDeleteProductsAction(ids: string[]): Promise<void> {
     // 4. Non-blocking background Meta sync
     revalidateAfterResponse(async () => {
       try {
-        const { syncProductToMeta } = await import('@/lib/meta/syncProduct');
-        for (const id of ids) {
-          syncProductToMeta({ id } as any, 'DELETE').catch(() => {});
-        }
-      } catch {}
+        await bulkSyncProductIdsToMeta(ids, 'DELETE');
+      } catch (metaErr) {
+        console.warn('[products] bulkDelete Meta sync failed:', metaErr);
+      }
     }).catch(() => {});
   } catch (error) {
     console.error('[products] bulkDeleteProductsAction failed:', error);
@@ -651,6 +663,16 @@ export async function bulkUpdateProductFieldsAction(
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
     revalidateStorefrontEdge('products', 'homepage', 'categories').catch(() => {});
+
+    // 3. Real-time Meta Catalog sync for bulk updates
+    revalidateAfterResponse(async () => {
+      try {
+        const metaAction = fields.is_active === false ? 'DELETE' : 'UPDATE';
+        await bulkSyncProductIdsToMeta(ids, metaAction);
+      } catch (metaErr) {
+        console.warn('[products] bulkUpdateProductFields Meta sync failed:', metaErr);
+      }
+    }).catch(() => {});
   } catch (error) {
     console.error('[products] bulkUpdateProductFieldsAction failed:', error);
     throw error;
@@ -696,6 +718,8 @@ export async function updateProductVariantFieldsAction(
         revalidateTagSafe('categories');
         await revalidateProduct(prodData.slug);
       }
+      // Real-time Meta Catalog UPDATE sync for variant changes
+      syncProductIdToMeta(varData.product_id, 'UPDATE').catch(() => {});
     }
     revalidateTagSafe('products');
   } catch (error) {

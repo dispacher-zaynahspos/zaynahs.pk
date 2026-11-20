@@ -12,7 +12,7 @@ import {
   revalidateAfterResponse,
 } from '@/lib/revalidate';
 import { getProductById } from '@/lib/services/products';
-import { syncProductToMeta } from '@/lib/meta/syncProduct';
+import { syncProductToMeta, syncProductIdToMeta } from '@/lib/meta/syncProduct';
 
 /**
  * POST endpoint for Supabase database update webhooks.
@@ -78,15 +78,12 @@ export async function POST(req: NextRequest) {
         await revalidateAllProducts();
       }
 
-      // Real-time sync to Meta Catalog (skip ghost cleanup to avoid rate limiting — cleanup only on explicit bulk sync)
+      // Real-time sync to Meta Catalog (skip ghost cleanup on webhooks to avoid rate limiting)
       try {
-        if (type === 'DELETE') {
-          await syncProductToMeta(activeRecord, 'DELETE', true);
+        if (type === 'DELETE' || activeRecord.deleted_at || activeRecord.is_active === false) {
+          await syncProductIdToMeta(activeRecord.id, 'DELETE', true);
         } else {
-          const fullProduct = await getProductById(activeRecord.id);
-          if (fullProduct) {
-            await syncProductToMeta(fullProduct, 'UPDATE', true);
-          }
+          await syncProductIdToMeta(activeRecord.id, 'UPDATE', true);
         }
       } catch (metaErr) {
         console.error('[Webhook Revalidate] Meta Catalog Sync failed:', metaErr);
@@ -101,8 +98,8 @@ export async function POST(req: NextRequest) {
 
           // Real-time Meta sync when variants or images change (skip ghost cleanup to avoid rate limiting)
           try {
-            await syncProductToMeta(product, 'UPDATE', true);
-            console.log(`[Webhook Revalidate] Synced updated product ${product.id} to Meta Catalog.`);
+            await syncProductIdToMeta(productId, 'UPDATE', true);
+            console.log(`[Webhook Revalidate] Synced updated product ${productId} to Meta Catalog.`);
           } catch (metaErr) {
             console.error('[Webhook Revalidate] Meta Catalog Sync for child table failed:', metaErr);
           }

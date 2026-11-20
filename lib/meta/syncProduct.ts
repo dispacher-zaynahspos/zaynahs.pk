@@ -184,13 +184,27 @@ export async function syncProductToMeta(
       : await getExistingMetaItemsForProduct(product.id, catalogId, accessToken, apiVersion);
 
     let requests: MetaBatchRequest[] = [];
-    const activeVariants = product.variants ? product.variants.filter(v => v.active) : [];
+    const allVariants = product.variants ?? [];
 
     if (action === 'DELETE' || product.deleted_at || !product.is_active) {
-      // Complete cleanup: delete parent item, all current variants, AND any ghost items found in Meta
+      // Complete cleanup: delete parent item, ALL variants (active and inactive), AND any ghost items found in Meta
       const toDeleteRetailerIds = new Set<string>();
       toDeleteRetailerIds.add(product.id);
-      activeVariants.forEach(v => toDeleteRetailerIds.add(v.id));
+      allVariants.forEach(v => toDeleteRetailerIds.add(v.id));
+
+      // If product.variants is empty, query DB for any existing variant rows to guarantee zero orphaned variants
+      if (allVariants.length === 0) {
+        try {
+          const { data: dbVariants } = await supabaseAdmin
+            .from('product_variants')
+            .select('id')
+            .eq('product_id', product.id);
+          if (dbVariants) {
+            dbVariants.forEach(v => toDeleteRetailerIds.add(v.id));
+          }
+        } catch {}
+      }
+
       existingMetaItems.forEach(item => toDeleteRetailerIds.add(item.retailer_id));
 
       requests = Array.from(toDeleteRetailerIds).map(id => ({
@@ -328,17 +342,18 @@ export async function bulkSyncProductsToMeta(
     for (const product of products) {
       try {
         let requests: MetaBatchRequest[] = [];
-        const activeVariants = product.variants ? product.variants.filter(v => v.active) : [];
+        const allVariants = product.variants ?? [];
 
         if (action === 'DELETE' || product.deleted_at || !product.is_active) {
-          requests = [
-            { method: 'DELETE', retailer_id: product.id, data: { id: product.id } as MetaCatalogItem },
-            ...activeVariants.map(v => ({
-              method: 'DELETE' as const,
-              retailer_id: v.id,
-              data: { id: v.id } as MetaCatalogItem,
-            })),
-          ];
+          const deleteIds = new Set<string>();
+          deleteIds.add(product.id);
+          allVariants.forEach(v => deleteIds.add(v.id));
+
+          requests = Array.from(deleteIds).map(id => ({
+            method: 'DELETE' as const,
+            retailer_id: id,
+            data: { id } as MetaCatalogItem,
+          }));
         } else {
           const mappedItems = mapProductToMeta(product, settings, categoryMap);
           const isVariantProduct = mappedItems.some(item => item.item_group_id === product.id);
@@ -476,5 +491,63 @@ export async function bulkSyncProductsToMeta(
   } catch (error: unknown) {
     console.error('[MetaSync] Bulk sync failed:', error);
     return { success: false, totalSynced: 0, errors: [error instanceof Error ? error.message : 'Unknown error'] };
+  }
+}
+
+/**
+ * Convenience helper to sync a product by ID to Meta Catalog in the background.
+ * Loads the full product with all variants and images, and executes real-time Meta sync.
+ * Never throws — failures are logged to meta_sync_log and products table.
+ */
+export async function syncProductIdToMeta(
+  productId: string,
+  action: 'UPDATE' | 'DELETE' = 'UPDATE',
+  skipGhostCleanup = true
+): Promise<void> {
+  try {
+    const { getProductById } = await import('@/lib/services/products/queries');
+    const product = await getProductById(productId);
+    if (!product) {
+      if (action === 'DELETE') {
+        // Product already permanently deleted from DB -> delete by ID directly
+        await syncProductToMeta({ id: productId } as Product, 'DELETE', skipGhostCleanup);
+      }
+      return;
+    }
+    await syncProductToMeta(product, action, skipGhostCleanup);
+  } catch (err) {
+    console.warn(`[MetaSync] Background sync for product ${productId} failed:`, err);
+  }
+}
+
+/**
+ * Convenience helper to bulk sync multiple product IDs to Meta Catalog in the background.
+ * Loads all products and variants, and executes chunked batch synchronization.
+ * Never throws — failures are logged to meta_sync_log and products table.
+ */
+export async function bulkSyncProductIdsToMeta(
+  productIds: string[],
+  action: 'UPDATE' | 'DELETE' = 'UPDATE'
+): Promise<void> {
+  if (!productIds || productIds.length === 0) return;
+  try {
+    const { supabaseAdmin } = await import('@/lib/supabase/admin');
+    const { mapProduct } = await import('@/lib/services/products/mappers/dbToProductMapper');
+
+    const { data: rows } = await supabaseAdmin
+      .from('products')
+      .select('*, product_images(*), product_variants(*), categories!category_id(*)')
+      .in('id', productIds);
+
+    if (rows && rows.length > 0) {
+      const products = rows.map(mapProduct);
+      await bulkSyncProductsToMeta(products, action);
+    } else if (action === 'DELETE') {
+      // Products were permanently deleted -> construct dummy products to delete from Meta
+      const dummies = productIds.map(id => ({ id } as Product));
+      await bulkSyncProductsToMeta(dummies, 'DELETE');
+    }
+  } catch (err) {
+    console.warn(`[MetaSync] Background bulk sync failed for ${productIds.length} products:`, err);
   }
 }

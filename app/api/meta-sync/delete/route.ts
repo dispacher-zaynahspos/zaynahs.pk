@@ -23,10 +23,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'productId is required' }, { status: 400 });
     }
 
-    // Fetch the product (even if soft-deleted, we need its data for Meta sync)
+    // Fetch the product with all its variants (even if soft-deleted, we need its data for Meta sync)
     const { data: product } = await supabase
       .from('products')
-      .select('*')
+      .select('*, product_variants(*)')
       .eq('id', productId)
       .single();
 

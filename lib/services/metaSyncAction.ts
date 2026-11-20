@@ -13,7 +13,8 @@ export async function triggerMetaSync(productId: string): Promise<{ success: boo
       return { success: false, error: 'Product not found' };
     }
     
-    const result = await syncProductToMeta(product, 'UPDATE');
+    const action = (product.deleted_at || !product.is_active) ? 'DELETE' : 'UPDATE';
+    const result = await syncProductToMeta(product, action);
     if (!result.success) {
       return { success: false, error: (typeof result.error === 'string' ? result.error : undefined) || 'Failed to synchronize with Meta' };
     }

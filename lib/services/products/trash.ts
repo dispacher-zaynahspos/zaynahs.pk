@@ -4,6 +4,7 @@ import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse } from '@
 import { staticSupabase, mapProduct } from './mappers';
 import type { DBProductRow } from './mappers/types';
 import { getProductById } from './queries';
+import { syncProductIdToMeta, bulkSyncProductIdsToMeta } from '@/lib/meta/syncProduct';
 
 export const deleteProduct = async (id: string): Promise<void> => {
   try {
@@ -32,18 +33,11 @@ export const deleteProduct = async (id: string): Promise<void> => {
       revalidateTagSafe('products');
     }
 
-    try {
-      const { syncProductToMeta } = await import('@/lib/meta/syncProduct');
-      const fullProduct = await getProductById(id);
-      if (fullProduct) {
-        syncProductToMeta(fullProduct, 'DELETE').catch((metaErr: unknown) => {
-          const msg = metaErr instanceof Error ? metaErr.message : String(metaErr);
-          console.warn('[products] Meta DELETE sync failed for product:', id, msg);
-        });
-      }
-    } catch {
-      // Non-blocking
-    }
+    // Real-time Meta Catalog DELETE sync in background
+    syncProductIdToMeta(id, 'DELETE').catch((metaErr: unknown) => {
+      const msg = metaErr instanceof Error ? metaErr.message : String(metaErr);
+      console.warn('[products] Meta DELETE sync failed for product:', id, msg);
+    });
   } catch (error) {
     console.error('[products] deleteProduct failed:', error);
     throw error;
@@ -64,6 +58,15 @@ export const bulkDeleteProducts = async (ids: string[]): Promise<void> => {
     revalidateTagSafe('products');
     revalidateTagSafe('categories');
     revalidateTagSafe('homepage');
+
+    // Real-time Meta Catalog DELETE sync in background
+    revalidateAfterResponse(async () => {
+      try {
+        await bulkSyncProductIdsToMeta(ids, 'DELETE');
+      } catch (metaErr) {
+        console.warn('[products] bulkDeleteProducts Meta DELETE sync failed:', metaErr);
+      }
+    }).catch(() => {});
   } catch (error) {
     console.error('[products] bulkDeleteProducts failed:', error);
     throw error;
@@ -113,6 +116,11 @@ export const restoreProduct = async (id: string): Promise<void> => {
       });
     }
     revalidateTagSafe('products');
+
+    // Real-time Meta Catalog UPDATE sync upon restore
+    syncProductIdToMeta(id, 'UPDATE').catch((metaErr: unknown) => {
+      console.warn('[products] restoreProduct Meta UPDATE sync failed:', metaErr);
+    });
   } catch (error) {
     console.error('[products] restoreProduct failed:', error);
     throw error;
@@ -140,6 +148,11 @@ export const hardDeleteProduct = async (id: string): Promise<void> => {
     } else {
       revalidateTagSafe('products');
     }
+
+    // Real-time Meta Catalog DELETE sync upon permanent deletion
+    syncProductIdToMeta(id, 'DELETE').catch((metaErr: unknown) => {
+      console.warn('[products] hardDeleteProduct Meta DELETE sync failed:', metaErr);
+    });
   } catch (error) {
     console.error('[products] hardDeleteProduct failed:', error);
     throw error;
