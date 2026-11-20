@@ -214,7 +214,7 @@ async function findMediaItem(config, query) {
   return null;
 }
 
-async function revalidateAndPurge(config, slugs) {
+async function revalidateAndPurge(config, items) {
   if (!config.siteUrl) {
     console.log("[Cache] No siteUrl configured, skipping storefront revalidation.");
     return;
@@ -222,12 +222,14 @@ async function revalidateAndPurge(config, slugs) {
 
   console.log(`[Cache] Revalidating storefront at ${config.siteUrl}...`);
   if (config.revalidateSecret) {
-    for (const slug of slugs) {
+    for (const item of items) {
+      const slug = typeof item === "string" ? item : item.slug;
+      const id = typeof item === "object" ? item.id : undefined;
       await apiRequest(
         config,
         "POST",
         "/api/revalidate",
-        { type: "INSERT", table: "products", record: { slug } },
+        { type: "INSERT", table: "products", record: { slug, id } },
         config.siteUrl,
         { "x-revalidate-secret": config.revalidateSecret }
       ).catch(e => console.warn(`Revalidate failed for ${slug}:`, e.message));
@@ -235,10 +237,11 @@ async function revalidateAndPurge(config, slugs) {
   }
 
   if (config.cfZone && config.cfToken) {
+    const slugList = items.map(it => (typeof it === "string" ? it : it.slug));
     const cfUrls = [
       `${config.siteUrl}/`,
       `${config.siteUrl}/shop`,
-      ...slugs.map(s => `${config.siteUrl}/product/${s}`)
+      ...slugList.map(s => `${config.siteUrl}/product/${s}`)
     ];
     await new Promise(resolve => {
       const req = https.request(
@@ -549,8 +552,8 @@ async function listProducts(config, options) {
     }
   }
 
-  const slugs = createdProducts.map(p => p.slug);
-  await revalidateAndPurge(config, slugs);
+  const itemsToRevalidate = createdProducts.map(p => ({ slug: p.slug, id: p.id }));
+  await revalidateAndPurge(config, itemsToRevalidate);
 
   console.log("\n=======================================================");
   console.log(`✅ SUCCESS! Listed ${createdProducts.length} product(s):`);
