@@ -415,6 +415,7 @@ const CATEGORY_SLUG_ALIASES: Record<string, string> = {
     setShowAllMaterials,
     setLoadMoreLimit,
     PAGE_SIZE,
+    effectivePageSize,
     currentPage,
   });
 

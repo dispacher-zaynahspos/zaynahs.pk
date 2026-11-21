@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { SlidersHorizontal, X, ChevronDown } from '@/components/common/Icons';
 import { Product, Category, Collection, StoreSettings } from '@/lib/types';
 import ProductCard from './ProductCard';
@@ -113,10 +113,22 @@ export default function ShopPage({
 
   const isShopLoadingRef = useRef(false);
   const lastTriggerTimeRef = useRef(0);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     isShopLoadingRef.current = false;
   }, [displayProducts.length]);
+
+  const triggerLoadMore = useCallback(() => {
+    if (isShopLoadingRef.current) return;
+    isShopLoadingRef.current = true;
+    lastTriggerTimeRef.current = Date.now();
+    handleLoadMore();
+    // Safety auto-unlock after 600ms so isShopLoadingRef can never lock permanently
+    setTimeout(() => {
+      isShopLoadingRef.current = false;
+    }, 600);
+  }, [handleLoadMore]);
 
   useEffect(() => {
     if (isPreview || paginationMode !== 'infinite' || !hasMore) return;
@@ -125,19 +137,32 @@ export default function ShopPage({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (!entries[0].isIntersecting) return;
         const now = Date.now();
-        if (entries[0].isIntersecting && !isShopLoadingRef.current && now - lastTriggerTimeRef.current > 800) {
-          lastTriggerTimeRef.current = now;
-          isShopLoadingRef.current = true;
-          handleLoadMore();
+        const elapsed = now - lastTriggerTimeRef.current;
+        if (isShopLoadingRef.current) return;
+
+        if (elapsed > 400) {
+          triggerLoadMore();
+        } else {
+          // If within debounce window, queue a timeout so the event is not dropped!
+          if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+          debounceTimerRef.current = setTimeout(() => {
+            if (!isShopLoadingRef.current) {
+              triggerLoadMore();
+            }
+          }, 400 - elapsed);
         }
       },
-      { rootMargin: '100px' }
+      { rootMargin: '250px' }
     );
 
     observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [isPreview, paginationMode, hasMore, handleLoadMore]);
+    return () => {
+      observer.disconnect();
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, [isPreview, paginationMode, hasMore, triggerLoadMore]);
 
   // SSOT: shared catalog grid (RULE DS24 / RULE SSOT-CATALOG-LAYOUTS) — never hardcode columns/gap.
   const sidebarPosition = activeSettings?.shop_sidebar_position || 'left';
@@ -327,10 +352,17 @@ export default function ShopPage({
 
           {/* Infinite scroll sentinel */}
           {paginationMode === 'infinite' && hasMore && (
-            <div ref={sentinelRef} className="w-full flex items-center justify-center py-8">
-              <div className="flex items-center gap-2.5 text-xs font-bold text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-white/5 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-800 shadow-2xs">
+            <div
+              ref={sentinelRef}
+              onClick={() => triggerLoadMore()}
+              role="button"
+              tabIndex={0}
+              aria-label="Load more products"
+              className="w-full flex items-center justify-center py-8 cursor-pointer group select-none"
+            >
+              <div className="flex items-center gap-2.5 text-xs font-bold text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-800 shadow-2xs transition-colors">
                 <span className="w-4 h-4 rounded-full border-2 border-[#e94560] border-t-transparent animate-spin" />
-                <span>Loading more products...</span>
+                <span>Loading more products... ({totalResults - displayProducts.length} remaining)</span>
               </div>
             </div>
           )}

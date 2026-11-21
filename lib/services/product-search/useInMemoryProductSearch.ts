@@ -62,7 +62,10 @@ export function rankProducts<T extends Product>(products: T[], query: string): T
   const searchResults = products.map(productToSearchResult);
   const ranked = rankSearchResults(searchResults, query, DEFAULT_SEARCH_WEIGHTS);
   const byId = new Map(products.map((p) => [p.id, p]));
-  return ranked.map((r) => byId.get(r.id)!).filter(Boolean) as T[];
+  return ranked
+    .filter((r) => r.score > 0)
+    .map((r) => byId.get(r.id)!)
+    .filter(Boolean) as T[];
 }
 
 interface UseInMemoryProductSearchOptions<T extends Product> {

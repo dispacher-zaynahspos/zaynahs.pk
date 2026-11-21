@@ -28,73 +28,83 @@ export function calculateSearchScore(
 
   for (const token of tokens) {
     if (token.length < 2) continue;
+    const escaped = escapeRegExp(token);
+    const isWordMatch = new RegExp(`\\b${escaped}\\b`, 'i').test(name);
+    const isWordStart = new RegExp(`\\b${escaped}`, 'i').test(name);
 
     // 1. Exact title match
     if (name === token) {
       score += weights.titleExact;
       matched_fields.push('title:exact');
-      continue;
     }
-
     // 2. Title prefix match
-    if (name.startsWith(token)) {
+    else if (name.startsWith(token)) {
       score += weights.titlePrefix;
       matched_fields.push('title:prefix');
-      continue;
     }
-
     // 3. Strong title keyword match (word boundary)
-    if (new RegExp(`\\b${escapeRegExp(token)}\\b`).test(name)) {
+    else if (isWordMatch) {
       score += weights.titleKeyword;
       matched_fields.push('title:keyword');
-      continue;
+    }
+    // 3b. Title word-start match (e.g. "sweat" matches "sweatshirt")
+    else if (isWordStart) {
+      score += Math.round(weights.titleKeyword * 0.6);
+      matched_fields.push('title:word-start');
+    }
+    // 4. Title partial match inside a word (e.g. "miu" inside "premium")
+    // Only allow for tokens >= 4 chars to avoid false positives on 2-3 char tokens
+    else if (name.includes(token)) {
+      if (token.length >= 4) {
+        score += weights.titlePartial;
+        matched_fields.push('title:partial');
+      }
     }
 
-    // 4. Title partial match
-    if (name.includes(token)) {
-      score += weights.titlePartial;
-      matched_fields.push('title:partial');
-    }
-
-    // 5. Variant exact match
-    if (new RegExp(`\\b${escapeRegExp(token)}\\b`).test(variantText)) {
+    // 5. Variant match (word boundary first, then partial if >= 4 chars)
+    if (new RegExp(`\\b${escaped}\\b`, 'i').test(variantText)) {
       score += weights.variantExact;
       matched_fields.push('variant:exact');
-      continue;
-    }
-
-    // 6. Variant partial match
-    if (variantText.includes(token)) {
+    } else if (new RegExp(`\\b${escaped}`, 'i').test(variantText) || (token.length >= 4 && variantText.includes(token))) {
       score += weights.variantPartial;
       matched_fields.push('variant:partial');
     }
 
-    // 7. SKU exact match (high priority for exact SKU searches)
-    if (sku === token || sku.includes(token)) {
+    // 7. SKU exact / prefix match (high priority for exact SKU searches)
+    if (sku === token || (sku && sku.startsWith(token))) {
       score += weights.sku;
       matched_fields.push('sku');
+    } else if (sku && sku.includes(token) && token.length >= 3) {
+      score += Math.round(weights.sku * 0.5);
+      matched_fields.push('sku:partial');
     }
 
-    // 8. Short description match
-    if (shortDesc.includes(token)) {
+    // 8. Short description match (prefer word boundary / word start)
+    if (new RegExp(`\\b${escaped}`, 'i').test(shortDesc)) {
       score += weights.short_description;
       matched_fields.push('short_desc');
+    } else if (token.length >= 4 && shortDesc.includes(token)) {
+      score += Math.round(weights.short_description * 0.5);
+      matched_fields.push('short_desc:partial');
     }
 
-    // 9. Tags match
-    if (tags.some(t => t.includes(token))) {
+    // 9. Tags match (prefer word boundary / word start)
+    if (tags.some(t => new RegExp(`\\b${escaped}`, 'i').test(t))) {
       score += weights.tags;
       matched_fields.push('tags');
+    } else if (token.length >= 4 && tags.some(t => t.includes(token))) {
+      score += Math.round(weights.tags * 0.5);
+      matched_fields.push('tags:partial');
     }
 
     // 10. Category match
-    if (categoryName.includes(token)) {
+    if (new RegExp(`\\b${escaped}`, 'i').test(categoryName)) {
       score += weights.category;
       matched_fields.push('category');
     }
 
-    // 11. Long description match (lowest weight)
-    if (longDesc.includes(token)) {
+    // 11. Long description match (lowest weight, only for 4+ chars)
+    if (token.length >= 4 && longDesc.includes(token)) {
       score += weights.long_description;
       matched_fields.push('long_desc');
     }

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Product, CartItem, ProductVariant, StoreSettings, Order, StatusLogItem } from '@/lib/types';
 import { Package, Check, ArrowLeft } from '@/components/common/Icons';
 import { updateOrderDetailsSafe } from '@/lib/services/orders';
+import { getShippingMethods } from '@/lib/services/shipping';
 import { toast } from 'sonner';
 import { OrderItemCard, OrderProductSearch, OrderFinancialSummary } from './order-editor';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
@@ -29,10 +30,56 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
   const [isSaving, setIsSaving] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
+  // Free shipping threshold & standard shipping cost auto-calculation
+  const freeShippingThreshold = Number(settings?.free_shipping_threshold) || 0;
+  const isManualShippingRef = useRef(false);
+  const prevSubtotalRef = useRef<number | null>(null);
+
+  const [standardShippingCost, setStandardShippingCost] = useState<number>(() => {
+    if (initialOrder.shipping_amount && initialOrder.shipping_amount > 0) {
+      return initialOrder.shipping_amount;
+    }
+    return 250;
+  });
+
+  useEffect(() => {
+    getShippingMethods(true).then((methods) => {
+      if (methods && methods.length > 0) {
+        const active = methods[0];
+        if (active && typeof active.cost === 'number' && active.cost > 0) {
+          setStandardShippingCost(active.cost);
+        }
+      }
+    }).catch(() => {});
+  }, []);
+
   // Financials
   const subtotal = useMemo(() => {
     return items.reduce((sum, item) => sum + (item.unit_price * item.quantity), 0);
   }, [items]);
+
+  // Automatically recalculate delivery charges based on free shipping limit
+  useEffect(() => {
+    if (freeShippingThreshold <= 0) return;
+    const prevSub = prevSubtotalRef.current;
+    prevSubtotalRef.current = subtotal;
+
+    // Subtotal >= threshold -> Free delivery
+    if (subtotal >= freeShippingThreshold) {
+      if (shippingAmount > 0) {
+        setShippingAmount(0);
+      }
+    } else {
+      // Subtotal < threshold:
+      // If shipping is 0 (was free) or subtotal dropped below threshold, restore standard DC
+      if (shippingAmount === 0 || (prevSub !== null && prevSub >= freeShippingThreshold)) {
+        if (!isManualShippingRef.current || shippingAmount === 0) {
+          const dc = standardShippingCost > 0 ? standardShippingCost : 250;
+          setShippingAmount(dc);
+        }
+      }
+    }
+  }, [subtotal, freeShippingThreshold, shippingAmount, standardShippingCost]);
 
   const effectiveDiscountAmount = useMemo(() => {
     return discountType === 'percentage' 
@@ -196,6 +243,16 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
         });
       }
 
+      if (shippingAmount !== (initialOrder.shipping_amount || 0)) {
+        newLogs.push({
+          id: Math.random().toString(36).substring(7),
+          type: 'status_change',
+          message: 'Delivery charges updated',
+          notes: `Delivery charges changed from Rs. ${initialOrder.shipping_amount || 0} to Rs. ${shippingAmount}`,
+          created_at: now
+        });
+      }
+
       const updatedLogs = [...(initialOrder.status_logs || []), ...newLogs];
 
       const cleanItems = items.map(i => {
@@ -306,6 +363,7 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
           subtotal={subtotal}
           total={total}
           settings={settings}
+          freeShippingThreshold={freeShippingThreshold}
           discountCode={discountCode}
           setDiscountCode={setDiscountCode}
           discountType={discountType}
@@ -316,6 +374,9 @@ export default function OrderEditor({ order: initialOrder, settings, products, o
           setDiscountPercent={setDiscountPercent}
           shippingAmount={shippingAmount}
           setShippingAmount={setShippingAmount}
+          onManualShippingChange={() => {
+            isManualShippingRef.current = true;
+          }}
         />
       </div>
 

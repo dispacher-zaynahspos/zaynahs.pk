@@ -35,6 +35,7 @@ interface UseShopUrlParamsSyncProps {
   setShowAllMaterials: (val: boolean) => void;
   setLoadMoreLimit: React.Dispatch<React.SetStateAction<number>>;
   PAGE_SIZE: number;
+  effectivePageSize?: number;
   currentPage: number;
 }
 
@@ -67,6 +68,7 @@ export function useShopUrlParamsSync({
   setShowAllMaterials,
   setLoadMoreLimit,
   PAGE_SIZE,
+  effectivePageSize,
   currentPage,
 }: UseShopUrlParamsSyncProps) {
   const searchParams = useSearchParams();
@@ -236,16 +238,20 @@ export function useShopUrlParamsSync({
   };
 
   const handleLoadMore = useCallback(() => {
-    const nextPage = currentPage + 1;
-    const params = currentParams();
-    if (nextPage > 1) {
-      params.set('page', String(nextPage));
-    } else {
-      params.delete('page');
-    }
-    updateUrl(params);
-    setLoadMoreLimit(nextPage * PAGE_SIZE);
-  }, [currentPage, PAGE_SIZE]);
+    const step = effectivePageSize && effectivePageSize > 0 ? effectivePageSize : PAGE_SIZE;
+    setLoadMoreLimit((prev) => {
+      const nextLimit = Math.max(prev + step, (currentPage + 1) * step);
+      const nextPage = Math.ceil(nextLimit / step);
+      const params = currentParams();
+      if (nextPage > 1) {
+        params.set('page', String(nextPage));
+      } else {
+        params.delete('page');
+      }
+      updateUrl(params);
+      return nextLimit;
+    });
+  }, [currentPage, PAGE_SIZE, effectivePageSize]);
 
   // Numbered pagination: jump to an exact page (classic 1 2 3). Scrolls to top.
   const handleGoToPage = (page: number) => {

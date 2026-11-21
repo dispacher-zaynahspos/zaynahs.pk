@@ -7,6 +7,7 @@ interface OrderFinancialSummaryProps {
   subtotal: number;
   total: number;
   settings: StoreSettings;
+  freeShippingThreshold?: number;
   discountCode: string;
   setDiscountCode: (code: string) => void;
   discountType: 'fixed' | 'percentage';
@@ -17,12 +18,14 @@ interface OrderFinancialSummaryProps {
   setDiscountPercent: (pct: number) => void;
   shippingAmount: number;
   setShippingAmount: (amt: number) => void;
+  onManualShippingChange?: () => void;
 }
 
 export default function OrderFinancialSummary({
   subtotal,
   total,
   settings,
+  freeShippingThreshold,
   discountCode,
   setDiscountCode,
   discountType,
@@ -33,6 +36,7 @@ export default function OrderFinancialSummary({
   setDiscountPercent,
   shippingAmount,
   setShippingAmount,
+  onManualShippingChange,
 }: OrderFinancialSummaryProps) {
   return (
     <div className="bg-gray-50 dark:bg-gray-900/30 -mx-5 -mb-5 px-5 py-5 border-t border-gray-100 dark:border-gray-800 space-y-4">
@@ -79,16 +83,30 @@ export default function OrderFinancialSummary({
       </div>
 
       <div className="flex justify-between items-center text-sm gap-4">
-        <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400 font-medium">
-          <Truck className="w-4 h-4" /> Shipping
+        <div className="flex items-center gap-2 text-gray-600 dark:text-gray-400 font-medium flex-wrap">
+          <Truck className="w-4 h-4 shrink-0" /> Shipping
+          {freeShippingThreshold && freeShippingThreshold > 0 ? (
+            subtotal >= freeShippingThreshold ? (
+              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                Free Delivery (≥ {formatPrice(freeShippingThreshold, settings.currency_symbol)})
+              </span>
+            ) : (
+              <span className="text-[10px] font-medium text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
+                + DC added (&lt; {formatPrice(freeShippingThreshold, settings.currency_symbol)})
+              </span>
+            )
+          ) : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <span className="text-gray-500">+ {settings.currency_symbol}</span>
           <input 
             type="number" 
             min="0"
             value={shippingAmount || ''}
-            onChange={e => setShippingAmount(parseFloat(e.target.value) || 0)}
+            onChange={e => {
+              onManualShippingChange?.();
+              setShippingAmount(parseFloat(e.target.value) || 0);
+            }}
             className="w-20 text-right px-2 py-1 text-sm bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 rounded-md font-bold focus:ring-1 focus:ring-indigo-500"
           />
         </div>

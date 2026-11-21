@@ -113,17 +113,17 @@ export type SearchRankWeights = {
 };
 
 export const DEFAULT_SEARCH_WEIGHTS: SearchRankWeights = {
-  titleExact: 100,
-  titlePrefix: 80,
-  titleKeyword: 60,
-  titlePartial: 30,
-  variantExact: 50,
+  titleExact: 300,
+  titlePrefix: 200,
+  titleKeyword: 150,
+  titlePartial: 20,
+  variantExact: 80,
   variantPartial: 25,
   short_description: 20,
-  tags: 15,
-  category: 15,
+  tags: 25,
+  category: 20,
   long_description: 10,
-  sku: 90,
+  sku: 120,
   ageExact: 40,
   ageCompatible: 20,
 };
