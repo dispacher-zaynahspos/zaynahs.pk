@@ -87,7 +87,9 @@ function buildCacheRules() {
       },
     },
     {
-      // Only cache real HTML pages — excludes dynamic + probe paths
+      // Only cache real HTML pages — excludes dynamic + probe paths.
+      // cache_key strips ALL query params (fbclid, utm_*, etc.) so every FB/TikTok
+      // ad click hits the same cache key → no per-impression MISS storm.
       expression: `(http.request.uri.path wildcard "/*") and not (${ALL_BYPASS_EXPR})`,
       description: 'html-pages',
       action: 'set_cache_settings',
@@ -97,6 +99,15 @@ function buildCacheRules() {
         // while targeted tag/URL purge delivers instant updates on admin saves.
         edge_ttl: { mode: 'override_origin', default: 600 },
         browser_ttl: { mode: 'override_origin', default: 0 },
+        // Strip all tracking/utm/fbclid query params from cache key.
+        // Verified working syntax on current CF Paid plan (exclude.all=true).
+        cache_key: {
+          custom_key: {
+            query_string: {
+              exclude: { all: true },
+            },
+          },
+        },
       },
     },
   ];
