@@ -1,20 +1,5 @@
 /**
- * worker-wrapper.js — Cloudflare Edge Cache Wrapper for OpenNext.
- *
- * Implements high-performance Edge HTML caching via Cloudflare Cache API (caches.default).
- * 
- * Key Features:
- * 1. Edge HTML Cache: Stores rendered HTML at Cloudflare edge data centers (~15-50ms TTFB).
- * 2. Ad Query Param Normalization: Strips fbclid, gclid, ttclid, utm_* from the cache key
- *    so paid ad traffic hits the exact same edge cache entry (no MISS storm).
- * 3. Buffered Body for Cache.put: Consumes response into arrayBuffer so workerd completes
- *    cache.put reliably instead of cancelling unread body streams.
- * 4. Vary Header Sanitization: Normalizes Next.js internal `vary: rsc...` to `vary: accept-encoding`
- *    for public HTML requests so Cloudflare edge cache matches standard browser visits.
- * 5. Dynamic Path Protection: /admin, /api, /cart, /checkout, /account, /wishlist, /order
- *    are strictly bypassed and handled dynamically.
- * 6. Auth & Admin Bypass: Requests with admin session cookies bypass edge cache.
- * 7. Re-exports OpenNext Durable Objects: DOQueueHandler, DOShardedTagCache, BucketCachePurge.
+ * worker-wrapper.js — Diagnostic Edge Cache Wrapper
  */
 
 import worker, {
@@ -25,7 +10,6 @@ import worker, {
 
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge };
 
-// Dynamic paths that must never be cached at the edge
 const DYNAMIC_PATH_PREFIXES = [
   '/api/',
   '/admin',
@@ -40,7 +24,6 @@ const DYNAMIC_PATH_PREFIXES = [
   '/_next/',
 ];
 
-// Tracking query params to strip from edge cache key
 const TRACKING_EXACT = new Set([
   'fbclid',
   'gclid',
@@ -86,7 +69,6 @@ export default {
     const url = new URL(request.url);
     const method = request.method;
 
-    // Only cache GET and HEAD requests to public storefront pages
     const isStorefront = !url.hostname.startsWith('admin.');
     const isRsc = request.headers.get('rsc') === '1';
     const cacheEligible =
@@ -95,7 +77,6 @@ export default {
       (method === 'GET' || method === 'HEAD') &&
       isCacheablePath(url.pathname);
 
-    // Bypass cache for admin/auth sessions
     const cookie = request.headers.get('cookie') || '';
     const hasAdminSession =
       cookie.includes('sb-') ||
@@ -108,90 +89,74 @@ export default {
 
     const cache = caches.default;
     const cacheUrl = getNormalizedCacheUrl(request.url);
-    const cacheKey = new Request(cacheUrl, { method: 'GET' });
 
-    // Check if client explicitly requests a hard bypass
-    const clientBypass =
-      request.headers.get('cache-control')?.includes('no-cache') ||
-      request.headers.get('pragma')?.includes('no-cache');
-
-    let cacheMatchDebug = 'none';
-
-    if (!clientBypass) {
-      try {
-        const cachedResponse = await cache.match(cacheKey);
-        if (cachedResponse) {
-          const headers = new Headers(cachedResponse.headers);
-          headers.set('cf-cache-status', 'HIT');
-          headers.set('x-edge-cache', 'HIT');
-          headers.set('x-edge-debug', 'match:hit');
-          return new Response(method === 'HEAD' ? null : cachedResponse.body, {
-            status: cachedResponse.status,
-            statusText: cachedResponse.statusText,
-            headers,
-          });
-        }
-        cacheMatchDebug = 'miss';
-      } catch (err) {
-        cacheMatchDebug = `error:${err?.message || err}`;
-        console.warn('[edge-cache] match error:', err);
+    // 1. Try to match from cache
+    let matchStatus = 'miss';
+    try {
+      const cached = await cache.match(cacheUrl);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('cf-cache-status', 'HIT');
+        headers.set('x-edge-cache', 'HIT');
+        headers.set('x-edge-debug', 'matched');
+        return new Response(method === 'HEAD' ? null : cached.body, {
+          status: cached.status,
+          statusText: cached.statusText,
+          headers,
+        });
       }
-    } else {
-      cacheMatchDebug = 'bypass';
+    } catch (e) {
+      matchStatus = `err:${e.message}`;
     }
 
-    // Cache MISS: run OpenNext worker
+    // 2. Run OpenNext worker
     const response = await worker.fetch(request, env, ctx);
 
-    // Determine if response is cacheable HTML
+    // 3. Put into cache synchronously (or log exact error)
+    let putStatus = 'skipped';
+    let immediateMatch = 'n/a';
+
     const contentType = response.headers.get('content-type') || '';
-    const isHtml = contentType.includes('text/html');
+    if (method === 'GET' && response.status === 200 && contentType.includes('text/html')) {
+      try {
+        const bodyBytes = await response.clone().arrayBuffer();
+        
+        // Build response headers specifically conforming to Cloudflare Cache API
+        const cacheHeaders = new Headers();
+        // Copy safe headers
+        for (const [k, v] of response.headers.entries()) {
+          const lk = k.toLowerCase();
+          if (lk !== 'set-cookie' && lk !== 'vary' && lk !== 'cache-control') {
+            cacheHeaders.set(k, v);
+          }
+        }
+        // Set standard cache control that Cloudflare caches.default requires
+        cacheHeaders.set('cache-control', 'public, max-age=600, s-maxage=86400');
+        cacheHeaders.set('content-type', contentType);
 
-    let cachePutDebug = 'skipped';
+        const toStore = new Response(bodyBytes, {
+          status: 200,
+          headers: cacheHeaders,
+        });
 
-    if (method === 'GET' && response.status === 200 && isHtml) {
-      const hasSetCookie = response.headers.has('set-cookie');
-      const cacheControl = response.headers.get('cache-control') || '';
-      const isPrivate =
-        cacheControl.includes('private') || cacheControl.includes('no-store');
+        await cache.put(cacheUrl, toStore);
+        putStatus = 'stored_sync';
 
-      if (!hasSetCookie && !isPrivate) {
-        cachePutDebug = 'async_buffering';
-        // Asynchronously buffer and write to edge cache
-        ctx.waitUntil(
-          (async () => {
-            try {
-              const bodyBytes = await response.clone().arrayBuffer();
-              const cacheHeaders = new Headers(response.headers);
-              cacheHeaders.set(
-                'cache-control',
-                'public, max-age=600, s-maxage=2592000, stale-while-revalidate=86400'
-              );
-              cacheHeaders.set('vary', 'accept-encoding');
-              cacheHeaders.set('cf-cache-status', 'HIT');
-              cacheHeaders.set('x-edge-cache', 'HIT');
-
-              const responseToCache = new Response(bodyBytes, {
-                status: response.status,
-                statusText: response.statusText,
-                headers: cacheHeaders,
-              });
-
-              await cache.put(cacheKey, responseToCache);
-            } catch (err) {
-              console.warn('[edge-cache] put error:', err);
-            }
-          })()
-        );
-      } else {
-        cachePutDebug = `setCookie:${hasSetCookie},private:${isPrivate}`;
+        // Immediately verify if cache.match sees it!
+        const verify = await cache.match(cacheUrl);
+        immediateMatch = verify ? 'verified_hit' : 'immediate_miss';
+      } catch (err) {
+        putStatus = `err:${err.message || String(err)}`;
       }
     }
 
     const resHeaders = new Headers(response.headers);
     resHeaders.set('cf-cache-status', 'MISS');
     resHeaders.set('x-edge-cache', 'MISS');
-    resHeaders.set('x-edge-debug', `match:${cacheMatchDebug},put:${cachePutDebug}`);
+    resHeaders.set('x-edge-match', matchStatus);
+    resHeaders.set('x-edge-put', putStatus);
+    resHeaders.set('x-edge-verify', immediateMatch);
+    resHeaders.set('x-edge-url', cacheUrl);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
