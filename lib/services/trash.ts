@@ -7,7 +7,7 @@ import { revalidateTagSafe } from '@/lib/revalidate';
 // Products bulk
 export async function bulkRestoreProducts(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('products')
       .update({ deleted_at: null })
@@ -22,7 +22,7 @@ export async function bulkRestoreProducts(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteProducts(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('products')
       .delete()
@@ -38,7 +38,7 @@ export async function bulkHardDeleteProducts(ids: string[]): Promise<void> {
 // Categories bulk
 export async function bulkRestoreCategories(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('categories')
       .update({ deleted_at: null })
@@ -53,7 +53,7 @@ export async function bulkRestoreCategories(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteCategories(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('categories')
       .delete()
@@ -69,7 +69,7 @@ export async function bulkHardDeleteCategories(ids: string[]): Promise<void> {
 // Reviews bulk
 export async function bulkRestoreReviews(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('reviews')
       .update({ deleted_at: null })
@@ -85,7 +85,7 @@ export async function bulkRestoreReviews(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteReviews(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('reviews')
       .delete()
@@ -114,7 +114,7 @@ export async function bulkRestoreOrders(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteOrders(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('orders')
       .delete()
@@ -129,7 +129,7 @@ export async function bulkHardDeleteOrders(ids: string[]): Promise<void> {
 // Customers bulk
 export async function bulkRestoreCustomers(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('customers')
       .update({ deleted_at: null })
@@ -143,7 +143,7 @@ export async function bulkRestoreCustomers(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteCustomers(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('customers')
       .delete()
@@ -158,7 +158,7 @@ export async function bulkHardDeleteCustomers(ids: string[]): Promise<void> {
 // Media bulk
 export async function bulkRestoreMedia(ids: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('media_library')
       .update({ deleted_at: null })
@@ -172,7 +172,7 @@ export async function bulkRestoreMedia(ids: string[]): Promise<void> {
 
 export async function bulkHardDeleteMedia(mediaItems: { id: string; url: string }[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const ids = mediaItems.map(m => m.id);
     
     // 1. Delete from database
@@ -203,7 +203,7 @@ export async function bulkHardDeleteMedia(mediaItems: { id: string; url: string 
 // Leads bulk (WhatsApp and Email)
 export async function bulkRestoreLeads(whatsappIds: string[], emailIds: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     if (whatsappIds.length > 0) {
       const { error } = await supabase
         .from('whatsapp_subscribers')
@@ -226,7 +226,7 @@ export async function bulkRestoreLeads(whatsappIds: string[], emailIds: string[]
 
 export async function bulkHardDeleteLeads(whatsappIds: string[], emailIds: string[]): Promise<void> {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     if (whatsappIds.length > 0) {
       const { error } = await supabase
         .from('whatsapp_subscribers')
@@ -249,14 +249,14 @@ export async function bulkHardDeleteLeads(whatsappIds: string[], emailIds: strin
 
 // Size Guides bulk
 export async function bulkRestoreSizeGuides(ids: string[]): Promise<void> {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase.from('size_guides').update({ deleted_at: null }).in('id', ids);
   if (error) throw error;
   revalidateTagSafe('size_guides');
 }
 
 export async function bulkHardDeleteSizeGuides(ids: string[]): Promise<void> {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase.from('size_guides').delete().in('id', ids);
   if (error) throw error;
   revalidateTagSafe('size_guides');
@@ -264,13 +264,13 @@ export async function bulkHardDeleteSizeGuides(ids: string[]): Promise<void> {
 
 // Variant Presets bulk
 export async function bulkRestoreVariantPresets(ids: string[]): Promise<void> {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase.from('variant_presets').update({ deleted_at: null }).in('id', ids);
   if (error) throw error;
 }
 
 export async function bulkHardDeleteVariantPresets(ids: string[]): Promise<void> {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase.from('variant_presets').delete().in('id', ids);
   if (error) throw error;
 }

@@ -80,7 +80,7 @@ export const getCustomerOrderCount = async (customerId: string): Promise<number>
 
 export const getDeletedOrders = async (): Promise<Order[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('orders')
       .select('*')
@@ -91,7 +91,7 @@ export const getDeletedOrders = async (): Promise<Order[]> => {
     return ((data as OrderRow[]) ?? []).map(mapOrder);
   } catch (error) {
     console.error('[orders] getDeletedOrders failed:', error);
-    throw error;
+    return [];
   }
 };
 

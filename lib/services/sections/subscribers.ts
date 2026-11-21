@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { WhatsAppSubscriber, EmailSubscriber } from '@/lib/types';
 
 export const addWhatsAppSubscriber = async (
@@ -98,7 +99,7 @@ export const getEmailSubscribers = async (): Promise<EmailSubscriber[]> => {
 
 export const getDeletedWhatsAppSubscribers = async (): Promise<WhatsAppSubscriber[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('whatsapp_subscribers')
       .select('*')
@@ -109,13 +110,13 @@ export const getDeletedWhatsAppSubscribers = async (): Promise<WhatsAppSubscribe
     return (data as unknown as WhatsAppSubscriber[]) || [];
   } catch (error) {
     console.error('[sections] getDeletedWhatsAppSubscribers failed:', error);
-    throw error;
+    return [];
   }
 };
 
 export const deleteWhatsAppSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('whatsapp_subscribers')
       .update({ deleted_at: new Date().toISOString() })
@@ -130,7 +131,7 @@ export const deleteWhatsAppSubscriber = async (id: string): Promise<void> => {
 
 export const restoreWhatsAppSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('whatsapp_subscribers')
       .update({ deleted_at: null })
@@ -145,7 +146,7 @@ export const restoreWhatsAppSubscriber = async (id: string): Promise<void> => {
 
 export const hardDeleteWhatsAppSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('whatsapp_subscribers')
       .delete()
@@ -160,7 +161,7 @@ export const hardDeleteWhatsAppSubscriber = async (id: string): Promise<void> =>
 
 export const getDeletedEmailSubscribers = async (): Promise<EmailSubscriber[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('email_subscribers')
       .select('*')
@@ -171,13 +172,13 @@ export const getDeletedEmailSubscribers = async (): Promise<EmailSubscriber[]> =
     return (data as unknown as EmailSubscriber[]) || [];
   } catch (error) {
     console.error('[sections] getDeletedEmailSubscribers failed:', error);
-    throw error;
+    return [];
   }
 };
 
 export const deleteEmailSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('email_subscribers')
       .update({ deleted_at: new Date().toISOString() })
@@ -192,7 +193,7 @@ export const deleteEmailSubscriber = async (id: string): Promise<void> => {
 
 export const restoreEmailSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('email_subscribers')
       .update({ deleted_at: null })
@@ -207,7 +208,7 @@ export const restoreEmailSubscriber = async (id: string): Promise<void> => {
 
 export const hardDeleteEmailSubscriber = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('email_subscribers')
       .delete()

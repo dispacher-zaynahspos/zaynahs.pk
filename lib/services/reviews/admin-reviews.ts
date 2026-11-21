@@ -227,7 +227,7 @@ export const deleteSingleReviewPhoto = async (reviewId: string, photoUrl: string
 
 export const getDeletedReviews = async (): Promise<(Review & { productName?: string })[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('reviews')
       .select('*')
@@ -267,13 +267,13 @@ export const getDeletedReviews = async (): Promise<(Review & { productName?: str
     return reviews;
   } catch (error) {
     console.error('[reviews] getDeletedReviews failed:', error);
-    throw error;
+    return [];
   }
 };
 
 export const restoreReview = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('reviews')
       .update({ deleted_at: null })
@@ -290,7 +290,7 @@ export const restoreReview = async (id: string): Promise<void> => {
 
 export const hardDeleteReview = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('reviews')
       .delete()

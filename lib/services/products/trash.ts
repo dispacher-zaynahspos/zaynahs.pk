@@ -1,5 +1,6 @@
 'use server';
 import { Product } from '@/lib/types';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { revalidateProduct, revalidateTagSafe, revalidateAfterResponse } from '@/lib/revalidate';
 import { staticSupabase, mapProduct } from './mappers';
 import type { DBProductRow } from './mappers/types';
@@ -75,7 +76,7 @@ export const bulkDeleteProducts = async (ids: string[]): Promise<void> => {
 
 export const getDeletedProducts = async (): Promise<Product[]> => {
   try {
-    const supabase = staticSupabase;
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('products')
       .select('*, product_images(*), product_variants(*), product_modifiers(*), categories!category_id(*), product_categories(*, categories(*)), badges(*), size_guides(*)')
@@ -88,7 +89,7 @@ export const getDeletedProducts = async (): Promise<Product[]> => {
     return ((data ?? []) as unknown as DBProductRow[]).map(mapProduct);
   } catch (error) {
     console.error('[products] getDeletedProducts failed:', error);
-    throw error;
+    return [];
   }
 };
 

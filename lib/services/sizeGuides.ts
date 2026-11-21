@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { SizeGuide } from '@/lib/types';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { revalidateStorefrontEdge } from '@/lib/revalidate';
@@ -164,7 +165,7 @@ export const deleteSizeGuide = async (id: string): Promise<void> => {
 
 export const getDeletedSizeGuides = async (): Promise<SizeGuide[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('size_guides')
       .select('*')
@@ -180,7 +181,7 @@ export const getDeletedSizeGuides = async (): Promise<SizeGuide[]> => {
 
 export const restoreSizeGuide = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('size_guides')
       .update({ deleted_at: null })
@@ -195,7 +196,7 @@ export const restoreSizeGuide = async (id: string): Promise<void> => {
 
 export const hardDeleteSizeGuide = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('size_guides')
       .delete()

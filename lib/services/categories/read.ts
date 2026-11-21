@@ -156,7 +156,7 @@ export const getDeletedCategories = async (): Promise<Category[]> => {
     return ((data as CategoryRow[] | null) ?? []).map(mapCategory);
   } catch (error) {
     console.error('[categories] getDeletedCategories failed:', error);
-    throw error;
+    return [];
   }
 };
 

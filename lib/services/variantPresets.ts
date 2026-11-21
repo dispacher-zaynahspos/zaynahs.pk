@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { VariantPreset, VariantPresetValue } from '@/lib/types';
 
 interface VariantPresetRow {
@@ -85,7 +86,7 @@ export const updateVariantPreset = async (
 
 export const getDeletedVariantPresets = async (): Promise<VariantPreset[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('variant_presets')
       .select('*')
@@ -100,7 +101,7 @@ export const getDeletedVariantPresets = async (): Promise<VariantPreset[]> => {
 };
 
 export const restoreVariantPreset = async (id: string): Promise<void> => {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase
     .from('variant_presets')
     .update({ deleted_at: null })
@@ -109,7 +110,7 @@ export const restoreVariantPreset = async (id: string): Promise<void> => {
 };
 
 export const hardDeleteVariantPreset = async (id: string): Promise<void> => {
-  const supabase = await createClient();
+  const supabase = supabaseAdmin;
   const { error } = await supabase
     .from('variant_presets')
     .delete()

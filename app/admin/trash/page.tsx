@@ -25,16 +25,16 @@ export default async function AdminTrashPage() {
     sizeGuides,
     variantPresets
   ] = await Promise.all([
-    getDeletedProducts(),
-    getDeletedCategories(),
-    getDeletedReviews(),
-    getDeletedOrders(),
-    getDeletedCustomers(),
-    getDeletedMedia(),
-    getDeletedWhatsAppSubscribers(),
-    getDeletedEmailSubscribers(),
-    getDeletedSizeGuides(),
-    getDeletedVariantPresets()
+    getDeletedProducts().catch(() => []),
+    getDeletedCategories().catch(() => []),
+    getDeletedReviews().catch(() => []),
+    getDeletedOrders().catch(() => []),
+    getDeletedCustomers().catch(() => []),
+    getDeletedMedia().catch(() => []),
+    getDeletedWhatsAppSubscribers().catch(() => []),
+    getDeletedEmailSubscribers().catch(() => []),
+    getDeletedSizeGuides().catch(() => []),
+    getDeletedVariantPresets().catch(() => [])
   ]);
 
   return (

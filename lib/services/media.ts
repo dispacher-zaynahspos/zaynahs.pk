@@ -21,7 +21,7 @@ export interface TrashedMedia {
 
 export const getDeletedMedia = async (): Promise<TrashedMedia[]> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { data, error } = await supabase
       .from('media_library')
       .select('*')
@@ -32,13 +32,13 @@ export const getDeletedMedia = async (): Promise<TrashedMedia[]> => {
     return data || [];
   } catch (error) {
     console.error('[media] getDeletedMedia failed:', error);
-    throw error;
+    return [];
   }
 };
 
 export const restoreMedia = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
 
     // 1. Fetch media record to check if it belongs to a review
     const { data: mediaRec } = await supabase
@@ -81,7 +81,7 @@ export const restoreMedia = async (id: string): Promise<void> => {
 
 export const hardDeleteMedia = async (id: string, url: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     
     // 1. Delete from database
     const { error: dbError } = await supabase

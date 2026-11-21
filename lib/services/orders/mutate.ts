@@ -347,7 +347,7 @@ export const deleteOrder = async (id: string): Promise<void> => {
 
 export const restoreOrder = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
 
     // ── INVENTORY SYNC: re-deduct stock if active order restored from trash ──
     try {
@@ -386,7 +386,7 @@ export const restoreOrder = async (id: string): Promise<void> => {
 
 export const hardDeleteOrder = async (id: string): Promise<void> => {
   try {
-    const supabase = await createClient();
+    const supabase = supabaseAdmin;
     const { error } = await supabase
       .from('orders')
       .delete()
