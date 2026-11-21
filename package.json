@@ -45,7 +45,9 @@
     "stores:verify": "node scripts/stores-bulk-ops.mjs verify",
     "stress:test": "node scripts/max-ceiling-stress.mjs",
     "cf:protect:all": "node scripts/fix-cf-bot-protection.mjs",
-    "cf:protect:store": "node scripts/fix-cf-bot-protection.mjs --store="
+    "cf:protect:store": "node scripts/fix-cf-bot-protection.mjs --store=",
+    "cache:populate:totvogue": "node scripts/populate-r2-cache.mjs --store=totvogue",
+    "cache:populate:zaynahs": "node scripts/populate-r2-cache.mjs --store=zaynahs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",
