@@ -88,7 +88,7 @@ function buildConfigs(ctx, split) {
   } = ctx;
 
   const base = {
-    main: '../../.open-next/worker.js',
+    main: '../../worker-wrapper.js',
     compatibility_date: date,
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     assets: { directory: '../../.open-next/assets', binding: 'ASSETS' },
