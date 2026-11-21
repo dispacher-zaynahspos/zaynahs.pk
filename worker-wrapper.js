@@ -7,12 +7,14 @@
  * 1. Edge HTML Cache: Stores rendered HTML at Cloudflare edge data centers (~15-50ms TTFB).
  * 2. Ad Query Param Normalization: Strips fbclid, gclid, ttclid, utm_* from the cache key
  *    so paid ad traffic hits the exact same edge cache entry (no MISS storm).
- * 3. Vary Header Sanitization: Normalizes Next.js internal `vary: rsc...` to `vary: accept-encoding`
+ * 3. Buffered Body for Cache.put: Consumes response into arrayBuffer so workerd completes
+ *    cache.put reliably instead of cancelling unread body streams.
+ * 4. Vary Header Sanitization: Normalizes Next.js internal `vary: rsc...` to `vary: accept-encoding`
  *    for public HTML requests so Cloudflare edge cache matches standard browser visits.
- * 4. Dynamic Path Protection: /admin, /api, /cart, /checkout, /account, /wishlist, /order
+ * 5. Dynamic Path Protection: /admin, /api, /cart, /checkout, /account, /wishlist, /order
  *    are strictly bypassed and handled dynamically.
- * 5. Auth & Admin Bypass: Requests with admin session cookies bypass edge cache.
- * 6. Re-exports OpenNext Durable Objects: DOQueueHandler, DOShardedTagCache, BucketCachePurge.
+ * 6. Auth & Admin Bypass: Requests with admin session cookies bypass edge cache.
+ * 7. Re-exports OpenNext Durable Objects: DOQueueHandler, DOShardedTagCache, BucketCachePurge.
  */
 
 import worker, {
@@ -106,6 +108,7 @@ export default {
 
     const cache = caches.default;
     const cacheUrl = getNormalizedCacheUrl(request.url);
+    const cacheKey = new Request(cacheUrl, { method: 'GET' });
 
     // Check if client explicitly requests a hard bypass
     const clientBypass =
@@ -116,11 +119,12 @@ export default {
 
     if (!clientBypass) {
       try {
-        const cachedResponse = await cache.match(cacheUrl);
+        const cachedResponse = await cache.match(cacheKey);
         if (cachedResponse) {
           const headers = new Headers(cachedResponse.headers);
           headers.set('cf-cache-status', 'HIT');
           headers.set('x-edge-cache', 'HIT');
+          headers.set('x-edge-debug', 'match:hit');
           return new Response(method === 'HEAD' ? null : cachedResponse.body, {
             status: cachedResponse.status,
             statusText: cachedResponse.statusText,
@@ -152,31 +156,33 @@ export default {
         cacheControl.includes('private') || cacheControl.includes('no-store');
 
       if (!hasSetCookie && !isPrivate) {
-        try {
-          // Cloudflare Cache API requires a Response with Cache-Control specifying freshness
-          const cacheHeaders = new Headers(response.headers);
-          // Set edge TTL: 10 minutes (600s) safety net, max-age for browser revalidation
-          cacheHeaders.set(
-            'cache-control',
-            'public, max-age=600, s-maxage=2592000, stale-while-revalidate=86400'
-          );
-          // Standardize Vary to accept-encoding so Next.js internal router tags don't break CDN cache
-          cacheHeaders.set('vary', 'accept-encoding');
-          cacheHeaders.set('cf-cache-status', 'HIT');
-          cacheHeaders.set('x-edge-cache', 'HIT');
+        cachePutDebug = 'async_buffering';
+        // Asynchronously buffer and write to edge cache
+        ctx.waitUntil(
+          (async () => {
+            try {
+              const bodyBytes = await response.clone().arrayBuffer();
+              const cacheHeaders = new Headers(response.headers);
+              cacheHeaders.set(
+                'cache-control',
+                'public, max-age=600, s-maxage=2592000, stale-while-revalidate=86400'
+              );
+              cacheHeaders.set('vary', 'accept-encoding');
+              cacheHeaders.set('cf-cache-status', 'HIT');
+              cacheHeaders.set('x-edge-cache', 'HIT');
 
-          const responseToCache = new Response(response.clone().body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: cacheHeaders,
-          });
+              const responseToCache = new Response(bodyBytes, {
+                status: response.status,
+                statusText: response.statusText,
+                headers: cacheHeaders,
+              });
 
-          ctx.waitUntil(cache.put(cacheUrl, responseToCache));
-          cachePutDebug = 'stored';
-        } catch (err) {
-          cachePutDebug = `error:${err?.message || err}`;
-          console.warn('[edge-cache] put error:', err);
-        }
+              await cache.put(cacheKey, responseToCache);
+            } catch (err) {
+              console.warn('[edge-cache] put error:', err);
+            }
+          })()
+        );
       } else {
         cachePutDebug = `setCookie:${hasSetCookie},private:${isPrivate}`;
       }
