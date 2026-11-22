@@ -198,42 +198,7 @@ export const getAllProductsAdmin = async (): Promise<Product[]> => {
 
     if (error) throw error;
 
-    const products = (data ?? []).map(mapProduct);
-
-    if (products.length > 0) {
-      const productIds = products.map(p => p.id);
-      const { data: logs, error: logsError } = await supabaseAdmin
-        .from('meta_sync_log')
-        .select('product_id, status, error, created_at')
-        .in('product_id', productIds)
-        .order('created_at', { ascending: true });
-
-      if (!logsError && logs) {
-        const latestLogs: Record<string, { status: string; error: string | null; created_at: string }> = {};
-        logs.forEach(log => {
-          latestLogs[log.product_id] = {
-            status: log.status,
-            error: log.error,
-            created_at: log.created_at
-          };
-        });
-
-        products.forEach(p => {
-          const log = latestLogs[p.id];
-          if (log) {
-            p.meta_sync_status = log.status as Product['meta_sync_status'];
-            p.meta_sync_error = log.error || undefined;
-            p.meta_last_synced_at = log.created_at;
-          } else if (!p.meta_sync_status) {
-            p.meta_sync_status = 'pending';
-            p.meta_sync_error = undefined;
-            p.meta_last_synced_at = undefined;
-          }
-        });
-      }
-    }
-
-    return products;
+    return (data ?? []).map(mapProduct);
   } catch (error) {
     console.error('[products] getAllProductsAdmin failed, returning empty fallback list:', error);
     return [];

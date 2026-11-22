@@ -50,8 +50,23 @@ async function getCachedSettings() {
   return _settingsCache;
 }
 
+export function isMetaRateLimitError(errStr?: string | null): boolean {
+  if (!errStr) return false;
+  const lower = errStr.toLowerCase();
+  return (
+    lower.includes('too many calls') ||
+    lower.includes('rate limit') ||
+    lower.includes('wait a bit and try again') ||
+    lower.includes('80014') ||
+    lower.includes('2446079') ||
+    lower.includes('is_transient') ||
+    lower.includes('catalog_batch_catalog_level')
+  );
+}
+
 /**
  * Writes sync result to meta_sync_log and persists real status directly to products table.
+ * Transient rate limits are logged as skipped and NEVER overwrite products table with error.
  */
 async function logSyncResult(
   productId: string,
@@ -60,16 +75,22 @@ async function logSyncResult(
   error?: string
 ): Promise<void> {
   try {
+    const isRateLimit = isMetaRateLimitError(error);
+    const effectiveStatus = isRateLimit ? 'skipped' : status;
+    const effectiveError = isRateLimit
+      ? 'Meta catalog queue busy (rate limited). Auto-synced via scheduled XML feed.'
+      : (error ?? null);
+
     await supabaseAdmin
       .from('meta_sync_log')
       .insert({
         product_id: productId,
-        status,
+        status: effectiveStatus,
         action,
-        error: error ?? null,
+        error: effectiveError,
       });
 
-    if (status === 'synced') {
+    if (effectiveStatus === 'synced') {
       await supabaseAdmin
         .from('products')
         .update({
@@ -78,12 +99,13 @@ async function logSyncResult(
           meta_last_synced_at: new Date().toISOString(),
         })
         .eq('id', productId);
-    } else if (status === 'error') {
+    } else if (effectiveStatus === 'error' && !isRateLimit) {
+      // 🛡️ CRITICAL: Only write genuine validation/data failures, NEVER transient rate limits
       await supabaseAdmin
         .from('products')
         .update({
           meta_sync_status: 'error',
-          meta_sync_error: error || 'Failed to sync with Meta',
+          meta_sync_error: effectiveError || 'Failed to sync with Meta',
         })
         .eq('id', productId);
     }
@@ -148,8 +170,8 @@ async function getExistingMetaItemsForProduct(
 export async function syncProductToMeta(
   product: Product,
   action: 'UPDATE' | 'DELETE' = 'UPDATE',
-  skipGhostCleanup = false
-): Promise<{ success: boolean; error?: unknown }> {
+  skipGhostCleanup = true
+): Promise<{ success: boolean; isRateLimited?: boolean; error?: unknown }> {
   try {
     if (process.env.DISABLE_META_SYNC === 'true') {
       console.log('[MetaSync] Meta sync is temporarily disabled via env variable.');
@@ -178,7 +200,7 @@ export async function syncProductToMeta(
     }
 
     // 3. Reconcile existing Meta items to guarantee zero ghost variants or stale images survive.
-    // Ghost cleanup makes 2 extra GET requests to Meta — skip for webhook-triggered syncs to avoid rate limiting.
+    // Ghost cleanup makes 2 extra GET requests to Meta — skip for webhook/routine syncs to avoid rate limiting.
     const existingMetaItems = skipGhostCleanup
       ? []
       : await getExistingMetaItemsForProduct(product.id, catalogId, accessToken, apiVersion);
@@ -259,8 +281,7 @@ export async function syncProductToMeta(
     // 4. Send API request to Meta Graph API with retry & backoff for rate limits
     // item_type must be at the TOP LEVEL of the batch body — not inside individual item data
     const url = `https://graph.facebook.com/${apiVersion}/${catalogId}/items_batch`;
-    let result: { error?: { message?: string; code?: number } } | null = null;
-    let lastErrMsg = '';
+    let result: { error?: { message?: string; code?: number; error_subcode?: number; is_transient?: boolean } } | null = null;
 
     for (let attempt = 0; attempt < 3; attempt++) {
       const response = await fetch(`${url}?access_token=${accessToken}`, {
@@ -271,7 +292,15 @@ export async function syncProductToMeta(
 
       result = await response.json();
 
-      if (result?.error && (response.status === 429 || result.error.code === 32 || result.error.code === 613 || result.error.message?.includes('too many calls'))) {
+      if (
+        result?.error &&
+        (response.status === 429 ||
+          result.error.code === 32 ||
+          result.error.code === 613 ||
+          result.error.code === 80014 ||
+          result.error.is_transient ||
+          isMetaRateLimitError(result.error.message))
+      ) {
         const backoff = 3000 * Math.pow(2, attempt);
         console.warn(`[MetaSync] Rate limited on product ${product.id}, attempt ${attempt + 1}. Waiting ${backoff}ms...`);
         await new Promise(resolve => setTimeout(resolve, backoff));
@@ -284,18 +313,29 @@ export async function syncProductToMeta(
     if (result?.error) {
       const errDetail = result.error.message || JSON.stringify(result.error);
       console.error('[MetaSync] Graph API error:', errDetail);
+
+      if (isMetaRateLimitError(errDetail)) {
+        await logSyncResult(product.id, 'skipped', action, errDetail);
+        return {
+          success: false,
+          isRateLimited: true,
+          error: 'Meta catalog queue is busy right now. Product will sync automatically via the hourly catalog feed.'
+        };
+      }
+
       await logSyncResult(product.id, 'error', action, errDetail);
       return { success: false, error: errDetail };
     }
 
-    // ✅ Success — write ONLY to meta_sync_log, NOT to products table
+    // ✅ Success — write to meta_sync_log and update products table
     await logSyncResult(product.id, 'synced', action);
     console.log(`[MetaSync] Product ${product.id} synced successfully.`);
     return { success: true };
 
   } catch (error: unknown) {
     console.error(`[MetaSync] Failed to sync product ${product.id}:`, error);
-    await logSyncResult(product.id, 'error', action, error instanceof Error ? error.message : 'Unknown error occurred during sync.');
+    const errMsg = error instanceof Error ? error.message : 'Unknown error occurred during sync.';
+    await logSyncResult(product.id, 'error', action, errMsg);
     return { success: false, error };
   }
 }
@@ -385,11 +425,11 @@ export async function bulkSyncProductsToMeta(
       return { success: true, totalSynced: 0, errors: [] };
     }
 
-    // 4. Batch submit in chunks of 250 with delay + exponential backoff to avoid Meta rate limits
+    // 4. Batch submit in chunks of 1000 with delay + exponential backoff to avoid Meta rate limits
     // Meta's batch catalog API enforces strict per-catalog call rate limits (calls/hour).
-    // Packing up to 250 items per batch minimizes the total number of API calls, preventing rate limit lockouts.
-    const chunkSize = 250;
-    const INTER_BATCH_DELAY_MS = 3000; // 3 seconds between batches
+    // Meta allows up to 5000 requests per single batch! Packing 1000 items per batch minimizes API calls.
+    const chunkSize = 1000;
+    const INTER_BATCH_DELAY_MS = 5000; // 5 seconds between batches
     const MAX_RETRIES = 3;
     const errors: string[] = [];
     let totalSynced = 0;
@@ -408,7 +448,7 @@ export async function bulkSyncProductsToMeta(
 
       const url = `https://graph.facebook.com/${apiVersion}/${catalogId}/items_batch`;
 
-      let result: { error?: { message?: string; code?: number } } | null = null;
+      let result: { error?: { message?: string; code?: number; error_subcode?: number; is_transient?: boolean } } | null = null;
       let lastErrMsg = '';
 
       for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
@@ -421,9 +461,17 @@ export async function bulkSyncProductsToMeta(
 
         result = await response.json();
 
-        // Rate-limit: exponential backoff (4s, 8s, 16s)
-        if (result?.error && (response.status === 429 || result.error.code === 32 || result.error.code === 613 || result.error.message?.includes('too many calls'))) {
-          const backoff = 4000 * Math.pow(2, attempt);
+        // Rate-limit: exponential backoff (5s, 10s, 20s)
+        if (
+          result?.error &&
+          (response.status === 429 ||
+            result.error.code === 32 ||
+            result.error.code === 613 ||
+            result.error.code === 80014 ||
+            result.error.is_transient ||
+            isMetaRateLimitError(result.error.message))
+        ) {
+          const backoff = 5000 * Math.pow(2, attempt);
           console.warn(`[MetaSync] Rate limited on chunk ${i / chunkSize + 1}, attempt ${attempt + 1}. Waiting ${backoff}ms...`);
           await sleep(backoff);
           continue;
@@ -434,9 +482,14 @@ export async function bulkSyncProductsToMeta(
 
       if (result?.error) {
         lastErrMsg = result.error.message || JSON.stringify(result.error);
-        errors.push(lastErrMsg);
-        chunkProductIds.forEach(id => errorProductIds.add(id));
-        console.error(`[MetaSync] Chunk ${i / chunkSize + 1} failed after retries: ${lastErrMsg}`);
+        if (isMetaRateLimitError(lastErrMsg)) {
+          console.warn(`[MetaSync] Chunk ${i / chunkSize + 1} paused due to Meta rate limit. Remaining items will sync via hourly XML feed.`);
+          errors.push('Meta catalog queue is busy. Products will sync automatically via the hourly catalog feed.');
+        } else {
+          errors.push(lastErrMsg);
+          chunkProductIds.forEach(id => errorProductIds.add(id));
+          console.error(`[MetaSync] Chunk ${i / chunkSize + 1} failed after retries: ${lastErrMsg}`);
+        }
       } else {
         totalSynced += chunk.length;
         chunkProductIds.forEach(id => successProductIds.add(id));
@@ -454,7 +507,9 @@ export async function bulkSyncProductsToMeta(
     });
     errorProductIds.forEach(id => {
       const errMsg = validationErrors[id] || errors[0] || 'Unknown error';
-      logRows.push({ product_id: id, status: 'error', action, error: errMsg });
+      if (!isMetaRateLimitError(errMsg)) {
+        logRows.push({ product_id: id, status: 'error', action, error: errMsg });
+      }
     });
 
     if (logRows.length > 0) {
@@ -477,6 +532,8 @@ export async function bulkSyncProductsToMeta(
     if (errorProductIds.size > 0) {
       for (const id of errorProductIds) {
         const errMsg = validationErrors[id] || errors[0] || 'Unknown error';
+        // 🛡️ CRITICAL: Never write rate-limit transient errors as permanent product failures
+        if (isMetaRateLimitError(errMsg)) continue;
         await supabaseAdmin
           .from('products')
           .update({
@@ -549,5 +606,52 @@ export async function bulkSyncProductIdsToMeta(
     }
   } catch (err) {
     console.warn(`[MetaSync] Background bulk sync failed for ${productIds.length} products:`, err);
+  }
+}
+
+/**
+ * Triggers Meta Commerce Manager to fetch and ingest the primary catalog XML data feed immediately.
+ * Bypasses items_batch API rate limits completely and synchronizes the entire catalog (1,400+ items).
+ */
+export async function triggerMetaFeedUpload(): Promise<{ success: boolean; uploadId?: string; error?: string }> {
+  try {
+    const catalogId = process.env.META_CATALOG_ID;
+    const accessToken = process.env.META_ACCESS_TOKEN;
+    const apiVersion = process.env.META_GRAPH_API_VERSION || 'v21.0';
+
+    if (!catalogId || !accessToken) {
+      return { success: false, error: 'Meta Catalog ID or Access Token is missing.' };
+    }
+
+    const feedsRes = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${catalogId}/product_feeds?access_token=${accessToken}`,
+      { cache: 'no-store' }
+    );
+    const feedsJson = await feedsRes.json();
+    const feed = feedsJson?.data?.[0];
+
+    if (!feed?.id) {
+      return { success: false, error: 'No product feed found on Meta Catalog.' };
+    }
+
+    const settings = await getCachedSettings();
+    const siteUrl = settings?.store_url?.replace(/\/+$/, '') || 'https://www.totvogue.pk';
+    const feedUrl = `${siteUrl}/api/meta/catalog.xml`;
+
+    const uploadRes = await fetch(
+      `https://graph.facebook.com/${apiVersion}/${feed.id}/uploads?url=${encodeURIComponent(feedUrl)}&access_token=${accessToken}`,
+      { method: 'POST' }
+    );
+    const uploadJson = await uploadRes.json();
+
+    if (uploadJson?.id) {
+      console.log(`[MetaSync] Feed upload triggered successfully: ${uploadJson.id}`);
+      return { success: true, uploadId: uploadJson.id };
+    }
+
+    return { success: false, error: uploadJson?.error?.message || 'Failed to trigger feed upload.' };
+  } catch (err: unknown) {
+    console.error('[MetaSync] triggerMetaFeedUpload error:', err);
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
   }
 }

@@ -42,6 +42,11 @@ export interface ModalProps {
    * Used by Quick View so the gallery never scrolls. Default false.
    */
   fitHeight?: boolean;
+  /**
+   * Whether to restore focus to the previously active element when closing.
+   * Default true. Set false when items in a list move and restoring focus would scroll away.
+   */
+  restoreFocus?: boolean;
 }
 
 const SIZE_MAX: Record<ModalSize, string> = {
@@ -94,6 +99,7 @@ export function Modal({
   ariaLabel,
   zIndexClassName = 'z-[1000]',
   fitHeight = false,
+  restoreFocus = true,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -154,9 +160,11 @@ export function Modal({
     }, 20);
     return () => {
       clearTimeout(t);
-      previouslyFocused.current?.focus?.();
+      if (restoreFocus) {
+        previouslyFocused.current?.focus?.({ preventScroll: true });
+      }
     };
-  }, [open]);
+  }, [open, restoreFocus]);
 
   // Simple focus trap (Tab cycling within the panel).
   const onKeyDownTrap = useCallback((e: React.KeyboardEvent) => {

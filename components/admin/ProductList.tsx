@@ -184,33 +184,32 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
     if (selectedProductIds.length === 0) return;
     const toastId = toast.loading(`Syncing ${selectedProductIds.length} products to Meta catalog...`);
     try {
-      const results = await Promise.all(selectedProductIds.map(async (id) => {
-        try {
-          const res = await triggerMetaSync(id);
-          return { id, success: res.success, error: res.error };
-        } catch (e: unknown) {
-          return { id, success: false, error: e instanceof Error ? e.message : 'Unknown error' };
-        }
-      }));
-      
-      const failed = results.filter(r => !r.success);
-      
-      setProducts(prev => prev.map(p => {
-        const result = results.find(r => r.id === p.id);
-        if (result) {
-          return {
-            ...p,
-            meta_sync_status: result.success ? 'synced' as const : 'error' as const,
-            meta_sync_error: result.success ? null : result.error
-          };
-        }
-        return p;
-      }));
-
-      if (failed.length === 0) {
-        toast.success('All selected products synced successfully', { id: toastId });
+      const res = await fetch('/api/meta-sync/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'selected', productIds: selectedProductIds })
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(`Successfully synced/queued ${data.totalSynced || selectedProductIds.length} products to Meta`, { id: toastId });
+        setProducts(prev => prev.map(p => {
+          if (selectedProductIds.includes(p.id)) {
+            return {
+              ...p,
+              meta_sync_status: 'synced',
+              meta_sync_error: null,
+              meta_last_synced_at: new Date().toISOString()
+            };
+          }
+          return p;
+        }));
       } else {
-        toast.warning(`Synced with ${failed.length} failure(s)`, { id: toastId });
+        const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
+        if (isRateLimit) {
+          toast.info('Meta catalog queue is busy. Selected products will sync automatically via the hourly catalog feed.', { id: toastId });
+        } else {
+          toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`, { id: toastId });
+        }
       }
       setSelectedProductIds([]);
     } catch {
@@ -262,20 +261,27 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
   const handleSyncAll = async () => {
     setSyncingAll(true);
     try {
+      // Direct XML feed ingestion mode (immune to items_batch rate limits)
       const res = await fetch('/api/meta-sync/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'all' })
+        body: JSON.stringify({ mode: 'feed' })
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Successfully synced ${data.totalSynced} products to Meta catalog`);
-        window.location.reload();
+        toast.success('Meta Catalog feed ingestion triggered! All products will sync in background.');
+        // Optimistically mark all products as synced
+        setProducts(prev => prev.map(p => ({
+          ...p,
+          meta_sync_status: 'synced',
+          meta_sync_error: null,
+          meta_last_synced_at: new Date().toISOString()
+        })));
       } else {
-        toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`);
+        toast.error(`Sync failed: ${data.error || 'Unknown error'}`);
       }
     } catch {
-      toast.error('Bulk sync request failed');
+      toast.error('Catalog feed sync request failed');
     } finally {
       setSyncingAll(false);
     }
@@ -291,10 +297,16 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Successfully synced ${data.totalSynced} failed/pending products to Meta`);
+        toast.success(`Successfully processed ${data.totalSynced ?? 0} products`);
         window.location.reload();
       } else {
-        toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`);
+        const isRateLimit = data.errors?.some((e: string) => e.includes('busy') || e.includes('too many calls'));
+        if (isRateLimit) {
+          toast.info('Meta catalog queue is busy right now. Triggering feed sync instead...');
+          await handleSyncAll();
+        } else {
+          toast.error(`Sync failed: ${data.errors?.join(', ') || 'Unknown error'}`);
+        }
       }
     } catch {
       toast.error('Retry sync request failed');
@@ -312,15 +324,21 @@ export default function ProductList({ initialProducts, settings }: ProductListPr
         setProducts(prev => prev.map(p => p.id === productId ? { 
           ...p, 
           meta_sync_status: 'synced', 
-          meta_sync_error: null
+          meta_sync_error: null,
+          meta_last_synced_at: new Date().toISOString()
         } : p));
       } else {
-        toast.error(`Failed to sync: ${res.error}`);
-        setProducts(prev => prev.map(p => p.id === productId ? { 
-          ...p, 
-          meta_sync_status: 'error', 
-          meta_sync_error: res.error 
-        } : p));
+        const isRateLimit = res.isRateLimited || res.error?.includes('too many calls') || res.error?.includes('busy') || res.error?.includes('rate limit');
+        if (isRateLimit) {
+          toast.info('Meta catalog queue is busy right now. Product is queued and will sync automatically via the hourly feed.');
+        } else {
+          toast.error(`Failed to sync: ${res.error}`);
+          setProducts(prev => prev.map(p => p.id === productId ? { 
+            ...p, 
+            meta_sync_status: 'error', 
+            meta_sync_error: res.error 
+          } : p));
+        }
       }
     } catch {
       toast.error('Sync failed');

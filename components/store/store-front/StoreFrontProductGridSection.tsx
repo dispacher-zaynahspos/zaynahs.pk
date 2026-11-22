@@ -87,9 +87,8 @@ export function StoreFrontProductGridSection({
     return Math.max(1, target);
   }, [columns, deviceBatchLimit, section.settings, fillRowsEnabled]);
 
-  // In preview mode: strictly use batchStep so Customizer limit slider adjustments reflect immediately (0ms).
-  // On live storefront: loadMoreLimits takes precedence when user clicked "Load More" or scrolled.
-  const effectiveLimit = isPreview ? batchStep : (loadMoreLimits[section.id] || batchStep);
+  // If user clicked "Load More", loadMoreLimits takes precedence. Otherwise use batchStep.
+  const effectiveLimit = loadMoreLimits[section.id] || batchStep;
 
 
   const sectionProducts = React.useMemo(() => {

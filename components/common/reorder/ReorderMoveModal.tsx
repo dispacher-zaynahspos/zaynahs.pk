@@ -79,6 +79,7 @@ export function ReorderMoveModal({
       ariaLabel={title}
       zIndexClassName="z-[120]"
       className="!p-2 sm:!p-3"
+      restoreFocus={false}
     >
       <div className="flex items-center justify-between px-3 py-2">
         <div className="text-xs font-bold uppercase tracking-wider text-gray-500">

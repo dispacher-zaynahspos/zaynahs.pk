@@ -1,4 +1,4 @@
-import { bulkSyncProductsToMeta } from '@/lib/meta/syncProduct';
+import { bulkSyncProductsToMeta, triggerMetaFeedUpload } from '@/lib/meta/syncProduct';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
@@ -147,47 +147,37 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { mode = 'all' } = body;
+    const { mode = 'all', productIds: requestProductIds } = body;
+
+    // Direct XML feed ingestion mode (immune to batch API rate limits)
+    if (mode === 'feed') {
+      const feedRes = await triggerMetaFeedUpload();
+      if (feedRes.success) {
+        return NextResponse.json({
+          success: true,
+          message: 'Meta catalog XML feed ingestion triggered successfully.',
+          uploadId: feedRes.uploadId,
+        });
+      }
+      return NextResponse.json({ success: false, error: feedRes.error }, { status: 400 });
+    }
 
     let productIds: string[] | null = null;
 
-    if (mode === 'failed') {
-      // 1. Get all active products from DB
-      const { data: activeProducts } = await supabaseAdmin
-      .from('products')
-      .select('id')
-      .is('deleted_at', null);
+    if (mode === 'selected' && Array.isArray(requestProductIds) && requestProductIds.length > 0) {
+      productIds = requestProductIds;
+    } else if (mode === 'failed') {
+      // Query products table directly for failed or pending items (instantaneous, zero JOINs)
+      const { data: failedOrPending } = await supabaseAdmin
+        .from('products')
+        .select('id')
+        .is('deleted_at', null)
+        .or('meta_sync_status.eq.error,meta_sync_status.is.null');
 
-      if (activeProducts && activeProducts.length > 0) {
-        const activeIds = activeProducts.map(p => p.id);
-
-        // 2. Fetch all logs for active products
-        const { data: logs } = await supabaseAdmin
-          .from('meta_sync_log')
-          .select('product_id, status, created_at')
-          .in('product_id', activeIds)
-          .order('created_at', { ascending: true });
-
-        // 3. Map product ID to its latest status
-        const latestStatusMap = new Map<string, string>();
-        if (logs) {
-          logs.forEach(log => {
-            latestStatusMap.set(log.product_id, log.status);
-          });
-        }
-
-        // 4. Products that either have 'error' or no log at all (pending)
-        productIds = activeIds.filter(id => {
-          const status = latestStatusMap.get(id);
-          return !status || status === 'error';
-        });
-
-        if (productIds.length === 0) {
-          return NextResponse.json({ success: true, message: 'No failed or pending products found.', totalSynced: 0 });
-        }
-      } else {
-        return NextResponse.json({ success: true, message: 'No active products found.', totalSynced: 0 });
+      if (!failedOrPending || failedOrPending.length === 0) {
+        return NextResponse.json({ success: true, message: 'No failed or pending products found.', totalSynced: 0 });
       }
+      productIds = failedOrPending.map(p => p.id);
     }
 
     let query = supabaseAdmin

@@ -60,9 +60,16 @@ export async function POST(req: NextRequest) {
       // This prevents the infinite loop: meta_sync update → webhook → meta_sync update → ...
       const META_ONLY_COLUMNS = new Set(['meta_sync_status', 'meta_sync_error', 'meta_last_synced_at', 'updated_at']);
       if (type === 'UPDATE' && record && old_record) {
-        const changedColumns = Object.keys(record).filter(
-          (key) => record[key] !== old_record[key]
-        );
+        const changedColumns = Object.keys(record).filter((key) => {
+          const newVal = record[key];
+          const oldVal = old_record[key];
+          // Deep compare for objects/arrays to avoid false positives on tags, custom_fields, etc.
+          if (typeof newVal === 'object' && newVal !== null) {
+            return JSON.stringify(newVal) !== JSON.stringify(oldVal);
+          }
+          return newVal !== oldVal;
+        });
+
         const isMetaOnly = changedColumns.length > 0 && changedColumns.every((col) => META_ONLY_COLUMNS.has(col));
         if (isMetaOnly) {
           console.log('[Webhook Revalidate] Skipping — only meta_sync fields changed, no real product update.');
@@ -78,16 +85,10 @@ export async function POST(req: NextRequest) {
         await revalidateAllProducts();
       }
 
-      // Real-time sync to Meta Catalog (skip ghost cleanup on webhooks to avoid rate limiting)
-      try {
-        if (type === 'DELETE' || activeRecord.deleted_at || activeRecord.is_active === false) {
-          await syncProductIdToMeta(activeRecord.id, 'DELETE', true);
-        } else {
-          await syncProductIdToMeta(activeRecord.id, 'UPDATE', true);
-        }
-      } catch (metaErr) {
-        console.error('[Webhook Revalidate] Meta Catalog Sync failed:', metaErr);
-      }
+      // NOTE: Database webhooks are strictly for cache invalidation (Next.js ISR + Cloudflare Edge).
+      // External Meta Catalog API sync is handled directly on admin actions (lib/services/products/actions.ts)
+      // and via Meta's automated hourly XML Data Feed (/api/meta/catalog.xml).
+      // Triggering external Meta API calls from database webhooks causes rate-limit locks and recursive loops.
     } else if (childTables.includes(table)) {
       const productId = activeRecord.product_id;
       if (productId) {
@@ -95,14 +96,6 @@ export async function POST(req: NextRequest) {
         if (product && product.slug) {
           await revalidateProduct(product.slug);
           console.log(`[Webhook Revalidate] Revalidated parent product ${product.slug} due to change in table ${table}`);
-
-          // Real-time Meta sync when variants or images change (skip ghost cleanup to avoid rate limiting)
-          try {
-            await syncProductIdToMeta(productId, 'UPDATE', true);
-            console.log(`[Webhook Revalidate] Synced updated product ${productId} to Meta Catalog.`);
-          } catch (metaErr) {
-            console.error('[Webhook Revalidate] Meta Catalog Sync for child table failed:', metaErr);
-          }
         } else {
           console.warn(`[Webhook Revalidate] Parent product not found or slug missing for product ID: ${productId}`);
         }

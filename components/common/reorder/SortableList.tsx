@@ -183,6 +183,7 @@ function SortableRow<T extends ReorderableItem>({
       ref={setNodeRef}
       style={style}
       {...longPress}
+      data-sortable-id={id}
       className="[-webkit-touch-callout:none] select-none"
       role="option"
       aria-selected={false}
@@ -238,6 +239,40 @@ export function SortableList<T extends ReorderableItem>({
     [reorder]
   );
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollPosRef = useRef<{ container: HTMLElement | null; top: number }>({ container: null, top: 0 });
+
+  const captureScroll = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    let curr: HTMLElement | null = el.parentElement;
+    while (curr && curr !== document.body) {
+      const overflowY = window.getComputedStyle(curr).overflowY;
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        scrollPosRef.current = { container: curr, top: curr.scrollTop };
+        return;
+      }
+      curr = curr.parentElement;
+    }
+  }, []);
+
+  const restoreScroll = useCallback((targetNeighborId?: string | null) => {
+    const { container, top } = scrollPosRef.current;
+    if (container) {
+      container.scrollTop = top;
+      requestAnimationFrame(() => {
+        container.scrollTop = top;
+      });
+      setTimeout(() => {
+        container.scrollTop = top;
+        if (targetNeighborId) {
+          const nextBtn = listRef.current?.querySelector<HTMLElement>(`[data-sortable-id="${targetNeighborId}"] button`);
+          nextBtn?.focus?.({ preventScroll: true });
+        }
+      }, 50);
+    }
+  }, []);
+
   const moveTargetIndex = moveTargetId ? reorder.indexOf(moveTargetId) : -1;
   const total = totalCount ?? items.length;
 
@@ -256,7 +291,7 @@ export function SortableList<T extends ReorderableItem>({
         onDragCancel={() => setActiveId(null)}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <div className={className} role="listbox" aria-label="Reorderable list">
+          <div ref={listRef} className={className} role="listbox" aria-label="Reorderable list">
             {items.map((item, index) => (
               <SortableRow
                 key={getId(item)}
@@ -269,7 +304,10 @@ export function SortableList<T extends ReorderableItem>({
                 renderItem={renderItem}
                 moveUp={reorder.moveUp}
                 moveDown={reorder.moveDown}
-                onOpenMove={setMoveTargetId}
+                onOpenMove={(id) => {
+                  captureScroll();
+                  setMoveTargetId(id);
+                }}
               />
             ))}
           </div>
@@ -306,11 +344,38 @@ export function SortableList<T extends ReorderableItem>({
         isFirst={moveTargetIndex === 0}
         isLast={moveTargetIndex === items.length - 1}
         onClose={() => setMoveTargetId(null)}
-        onMoveTop={() => moveTargetId && reorder.moveToTop(moveTargetId)}
-        onMoveUp={() => moveTargetId && reorder.moveUp(moveTargetId)}
-        onMoveDown={() => moveTargetId && reorder.moveDown(moveTargetId)}
-        onMoveBottom={() => moveTargetId && reorder.moveToBottom(moveTargetId)}
-        onMoveToPosition={(pos: number) => moveTargetId && reorder.moveToPosition(moveTargetId, pos - rankOffset)}
+        onMoveTop={() => {
+          if (!moveTargetId) return;
+          captureScroll();
+          const nextNeighbor = items[moveTargetIndex + 1] || items[moveTargetIndex - 1];
+          const nextNeighborId = nextNeighbor ? getId(nextNeighbor) : null;
+          reorder.moveToTop(moveTargetId);
+          restoreScroll(nextNeighborId);
+        }}
+        onMoveUp={() => {
+          if (!moveTargetId) return;
+          captureScroll();
+          reorder.moveUp(moveTargetId);
+          restoreScroll(moveTargetId);
+        }}
+        onMoveDown={() => {
+          if (!moveTargetId) return;
+          captureScroll();
+          reorder.moveDown(moveTargetId);
+          restoreScroll(moveTargetId);
+        }}
+        onMoveBottom={() => {
+          if (!moveTargetId) return;
+          captureScroll();
+          reorder.moveToBottom(moveTargetId);
+          restoreScroll(moveTargetId);
+        }}
+        onMoveToPosition={(pos: number) => {
+          if (!moveTargetId) return;
+          captureScroll();
+          reorder.moveToPosition(moveTargetId, pos - rankOffset);
+          restoreScroll(moveTargetId);
+        }}
       />
     </div>
   );
