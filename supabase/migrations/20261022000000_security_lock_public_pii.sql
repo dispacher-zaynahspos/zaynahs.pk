@@ -123,3 +123,22 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 7. GRANT-INDEPENDENT LOCK (fresh-clone parity)
+--    A brand-new project can arrive with NO table/function privileges for
+--    anon/authenticated (Supabase default privileges are not guaranteed when the
+--    schema is applied through the Management API). `init-db` therefore ends with
+--    a blanket GRANT (see SUPER_MASTER_SCHEMA.sql "STANDARD ROLE GRANTS"), which
+--    would silently re-open these objects — so the lock must revoke them here,
+--    not only in the schema body. Idempotent.
+-- ─────────────────────────────────────────────────────────────────────────────
+REVOKE SELECT ON public.customers              FROM anon;
+REVOKE SELECT ON public.abandoned_carts        FROM anon;
+REVOKE SELECT ON public.media_library          FROM anon;
+REVOKE INSERT ON public.failed_order_attempts  FROM anon, authenticated;
+
+-- SEC10: SECURITY DEFINER stock RPCs are service_role only.
+REVOKE EXECUTE ON FUNCTION public.adjust_item_stock(UUID, UUID, INTEGER)         FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.restore_stock_on_cancel(UUID, JSONB)           FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.adjust_stock_on_order_edit(UUID, JSONB, JSONB) FROM anon, authenticated;

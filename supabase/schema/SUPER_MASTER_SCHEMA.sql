@@ -3295,3 +3295,29 @@ DROP TRIGGER IF EXISTS trigger_product_category_search_vector ON public.product_
 CREATE TRIGGER trigger_product_category_search_vector
 AFTER INSERT OR UPDATE OR DELETE ON public.product_categories
 FOR EACH ROW EXECUTE FUNCTION public.update_product_search_vector_on_category_change();
+
+-- ============================================================
+-- STANDARD ROLE GRANTS (fresh-clone parity)
+-- A new project does not always inherit Supabase's default privileges when the
+-- schema is applied via the Management API — without these, anon/authenticated
+-- get `permission denied` (403) on every table and the storefront/admin break.
+-- Applied LAST so the SECURITY / RLS REVOKE blocks above keep their meaning;
+-- `apply-security-lock.mjs` re-asserts them afterwards (defence in depth).
+-- ============================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+
+-- Re-tighten what the blanket GRANT above would otherwise re-open (mirrors the
+-- SECURITY LOCK section of 20261022000000_security_lock_public_pii.sql).
+REVOKE SELECT ON public.customers FROM anon;
+REVOKE SELECT ON public.abandoned_carts FROM anon;
+REVOKE SELECT ON public.media_library FROM anon;
+REVOKE INSERT ON public.failed_order_attempts FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.adjust_item_stock(UUID, UUID, INTEGER) FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.restore_stock_on_cancel(UUID, JSONB) FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.adjust_stock_on_order_edit(UUID, JSONB, JSONB) FROM anon, authenticated;
