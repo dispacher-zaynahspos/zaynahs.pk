@@ -1,6 +1,7 @@
 import { bulkSyncProductsToMeta, triggerMetaFeedUpload } from '@/lib/meta/syncProduct';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/admin';
 import { NextRequest, NextResponse } from 'next/server';
 import type { Product } from '@/lib/types';
 
@@ -136,8 +137,8 @@ export async function POST(req: NextRequest) {
     // 1. Verify Authorization (either authenticated admin user session or matching revalidate secret)
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
-    const allowedAdminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    const isAuthorized = user && (!allowedAdminEmail || user.email === allowedAdminEmail);
+    // SSOT: lib/auth/admin.ts — DB role first, env allow-list fallback.
+    const isAuthorized = isAdminUser(user);
 
     const secret = req.headers.get('x-revalidate-secret');
     const hasValidSecret = secret && secret === process.env.REVALIDATE_SECRET;

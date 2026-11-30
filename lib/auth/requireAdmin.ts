@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isAdminUser } from '@/lib/auth/admin';
 
 /**
  * SINGLE SOURCE OF TRUTH for admin authorization on API routes + server actions.
@@ -26,14 +27,8 @@ export async function getAdminUser() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
 
-    const allowed = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-
-    const email = user.email?.toLowerCase() || '';
-    if (allowed.length > 0 && !allowed.includes(email)) return null;
-    return user;
+    // SSOT: lib/auth/admin.ts — DB role first, env allow-list fallback.
+    return isAdminUser(user) ? user : null;
   } catch {
     return null;
   }

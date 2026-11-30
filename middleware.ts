@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { isAdminUser } from '@/lib/auth/admin';
 import {
   isAdminWorkerEntry,
   isBlockedOnStoreWorker,
@@ -105,12 +106,8 @@ export async function middleware(req: NextRequest) {
     if (!user) return denyToLogin('redirect');
 
     // Enforce the admin allow-list at the edge too (matches requireAdmin / login).
-    const allowed = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-    const email = user.email?.toLowerCase() || '';
-    if (allowed.length > 0 && !allowed.includes(email)) {
+    // SSOT: lib/auth/admin.ts — DB role first, env allow-list fallback.
+    if (!isAdminUser(user)) {
       return denyToLogin('not_authorized');
     }
   } catch (err) {

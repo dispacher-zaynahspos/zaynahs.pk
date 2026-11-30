@@ -14,9 +14,13 @@ export default function ForgotPasswordPage() {
   const handleResetRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    // Safety check: only allow resetting if matches admin email
-    const allowedAdminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
-    if (allowedAdminEmail && email.trim().toLowerCase() !== allowedAdminEmail.toLowerCase()) {
+    // Safety check: only allow resetting if the email is an admin
+    // (env allow-list is a build-time constant, so accept any listed email).
+    const allowedAdminEmails = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowedAdminEmails.length > 0 && !allowedAdminEmails.includes(email.trim().toLowerCase())) {
       toast.error('Unauthorized email address');
       return;
     }

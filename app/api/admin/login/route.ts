@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { isAdminUser } from '@/lib/auth/admin';
 
 export async function POST(request: Request) {
   try {
@@ -49,14 +50,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // Admin email check (supports single email or comma-separated list in NEXT_PUBLIC_ADMIN_EMAIL)
-    const allowedAdminEmails = (process.env.NEXT_PUBLIC_ADMIN_EMAIL || '')
-      .split(',')
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
-
-    const userEmail = authData.user.email?.toLowerCase() || '';
-    if (allowedAdminEmails.length > 0 && !allowedAdminEmails.includes(userEmail)) {
+    // Admin authorization — DB truth (app_metadata.role) first, env allow-list fallback.
+    // See lib/auth/admin.ts (SSOT) — never re-implement this check inline.
+    if (!isAdminUser(authData.user)) {
       await supabase.auth.signOut();
       return NextResponse.json(
         { error: 'Access denied: Not authorized for admin portal.' },
