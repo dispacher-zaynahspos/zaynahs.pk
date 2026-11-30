@@ -10,6 +10,7 @@ Cross-check this before ANY multi-store operation (purge, webhook, migration, cr
 | LittleMister | `ljknmwianiswkalifueb` | `063a3d5c72d44b3654aa60b17ed94863` | www.littlemister.pk | `zaynahs_secret_cache_revalidate_2026` | `eestore` |
 | Lobo | `kixsxgyfiovtaxsuflfy` | `645e99188d3241324e154045a4c9a8db` | www.lobo.pk | `zaynahs_secret_cache_revalidate_2026` | `lobo-pk` |
 | JeanZon | `oaicwycjuflsuqrsavzc` | `67de36682ea50da46689771df9943806` | www.jeanzon.com | `zaynahs_secret_cache_revalidate_2026` | `jeanzoneestore` |
+| Aze Collection | `fyeeokmjtfhrndwsajoa` | _(pending — domain not attached yet)_ | aze-collection.vercel.app | `zaynahs_secret_cache_revalidate_2026` | `aze-collection` |
 
 ## Rules governing this table
 - `REVALIDATE_SECRET` is the ONLY value shared across all stores — see RULE D8, [05-database-supabase.md](05-database-supabase.md).
