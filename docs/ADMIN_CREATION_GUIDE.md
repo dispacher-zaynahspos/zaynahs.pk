@@ -8,9 +8,10 @@
 ## Architecture / Security Concept
 
 1. **Auth Layer (Supabase):** User ka account Supabase `auth.users` mein mojud hona chahiye.
-2. **Authorization Layer (Vercel):** User ka email address Next.js (Vercel) ke environment variables mein `NEXT_PUBLIC_ADMIN_EMAIL` ke andar whitelisted hona chahiye.
+2. **Authorization Layer (DB — source of truth):** `auth.users.raw_app_meta_data.role = 'admin'` **ya** `public.admin_users` email allow-list. `scripts/create-admin.mjs` + `scripts/apply-security-lock.mjs` dono ye set karte hain. Ye `public.is_admin()` ke bilkul barabar hai.
+3. **Authorization Layer (env — fallback only):** `NEXT_PUBLIC_ADMIN_EMAIL` (comma-separated). Ye **build-time** inline hota hai, is liye ise akela gate banane se purani deployments naye admin ko reject karti hain.
 
-Agar user Supabase mein mojood hai lekin Vercel env mein list nahi kiya gaya, to login karne par **"Access denied: Not authorized for admin portal."** ka error aayega (aur user automatically sign out ho jayega).
+> **SSOT:** `lib/auth/admin.ts` → `isAdminUser()` — yahi ek function `middleware.ts`, `lib/auth/requireAdmin.ts`, `app/api/admin/login/route.ts` aur `app/api/meta-sync/bulk/route.ts` use karte hain. Naya admin add karte waqt DB role set karna kaafi hai — **redeploy ki zaroorat nahi**. Env allow-list sirf backward-compat fallback hai.
 
 ---
 
