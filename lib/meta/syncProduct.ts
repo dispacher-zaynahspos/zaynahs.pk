@@ -178,6 +178,14 @@ export async function syncProductToMeta(
       return { success: true };
     }
 
+    // 1. Check store settings BEFORE checking credentials so disabled stores
+    // never log spurious missing-token errors or update products rows.
+    const settings = await getCachedSettings();
+    if (!settings.meta_sync_enabled) {
+      console.log('[MetaSync] Meta sync is disabled via store settings.');
+      return { success: true, error: 'Meta Catalog Sync is disabled' };
+    }
+
     const catalogId = process.env.META_CATALOG_ID;
     const accessToken = process.env.META_ACCESS_TOKEN;
     const apiVersion = process.env.META_GRAPH_API_VERSION || 'v21.0';
@@ -189,15 +197,8 @@ export async function syncProductToMeta(
       return { success: false, error: errMsg };
     }
 
-    // 1. Fetch category mapping configuration (cached 60 min)
+    // 2. Fetch category mapping configuration (cached 60 min)
     const categoryMap = await getCategoryMap();
-
-    // 2. Fetch global shop configuration settings (cached 60 min)
-    const settings = await getCachedSettings();
-    if (!settings.meta_sync_enabled) {
-      console.log('[MetaSync] Meta sync is disabled via store settings.');
-      return { success: true, error: 'Meta Catalog Sync is disabled' };
-    }
 
     // 3. Reconcile existing Meta items to guarantee zero ghost variants or stale images survive.
     // Ghost cleanup makes 2 extra GET requests to Meta — skip for webhook/routine syncs to avoid rate limiting.
@@ -353,25 +354,26 @@ export async function bulkSyncProductsToMeta(
     return { success: true, totalSynced: 0, errors: [] };
   }
 
-  const catalogId = process.env.META_CATALOG_ID;
-  const accessToken = process.env.META_ACCESS_TOKEN;
-  const apiVersion = process.env.META_GRAPH_API_VERSION || 'v21.0';
-
-  if (!catalogId || !accessToken) {
-    const errMsg = 'Meta Catalog ID or Access Token is missing in environment variables.';
-    return { success: false, totalSynced: 0, errors: [errMsg] };
-  }
-
   try {
-    // 1. Fetch category mappings (cached 60 min)
-    const categoryMap = await getCategoryMap();
-
-    // 2. Fetch settings (cached 60 min)
+    // 1. Check store settings BEFORE checking credentials so disabled stores
+    // exit cleanly without failing when Meta env vars are unset.
     const settings = await getCachedSettings();
     if (!settings.meta_sync_enabled) {
       console.log('[MetaSync] Bulk sync is disabled via store settings.');
       return { success: true, totalSynced: 0, errors: [] };
     }
+
+    const catalogId = process.env.META_CATALOG_ID;
+    const accessToken = process.env.META_ACCESS_TOKEN;
+    const apiVersion = process.env.META_GRAPH_API_VERSION || 'v21.0';
+
+    if (!catalogId || !accessToken) {
+      const errMsg = 'Meta Catalog ID or Access Token is missing in environment variables.';
+      return { success: false, totalSynced: 0, errors: [errMsg] };
+    }
+
+    // 2. Fetch category mappings (cached 60 min)
+    const categoryMap = await getCategoryMap();
 
     // 3. Build all requests + track which productId maps to what
     const allRequests: MetaBatchRequest[] = [];

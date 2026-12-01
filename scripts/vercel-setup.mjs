@@ -61,6 +61,8 @@ const SKIP = new Set([
   'ADMIN_EMAIL',
   // Account-migration metadata — never part of the app runtime env
   'VERCEL_TOKEN_TV_VERCEL',
+  'VERCEL_TOKEN_LEGACY',
+  'VERCEL_TEAM_ID_LEGACY',
   'VERCEL_ACCOUNT_LABEL',
   'VERCEL_TEAM_SLUG',
 ]);
