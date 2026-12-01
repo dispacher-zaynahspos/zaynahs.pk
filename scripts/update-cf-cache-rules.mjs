@@ -76,6 +76,31 @@ async function cfReq(token, path, method = 'GET', body = null) {
   return data;
 }
 
+/**
+ * Deploy the rules, falling back to Cloudflare's default cache key when the zone
+ * is on a plan without "Cache Key" entitlement (every Free zone). Cloudflare's
+ * default key already includes the full query string, which is what we want.
+ */
+async function putCacheRules(store, rulesetId, rules) {
+  const attempt = (r) =>
+    rulesetId
+      ? cfReq(store.token, `/zones/${store.zoneId}/rulesets/${rulesetId}`, 'PUT', { rules: r })
+      : cfReq(store.token, `/zones/${store.zoneId}/rulesets`, 'POST', {
+          name: 'default',
+          kind: 'zone',
+          phase: 'http_request_cache_settings',
+          rules: r,
+        });
+
+  try {
+    return await attempt(rules);
+  } catch (err) {
+    if (!String(err.message).includes('custom cache key')) throw err;
+    console.warn(`[${store.name}] not entitled to a custom cache key — using Cloudflare's default key (full query string).`);
+    return attempt(buildCacheRules({ customCacheKey: false }));
+  }
+}
+
 async function processStore(store) {
   try {
     // 1. Get rulesets
@@ -83,22 +108,7 @@ async function processStore(store) {
     let cacheRuleset = rulesets.result?.find(r => r.phase === 'http_request_cache_settings');
 
     // RULE SSOT1: rule list comes from scripts/lib/cf-cache-rules.js
-    const standardRules = buildCacheRules();
-
-    if (!cacheRuleset) {
-      // Create ruleset if missing
-      await cfReq(store.token, `/zones/${store.zoneId}/rulesets`, 'POST', {
-        name: 'default',
-        kind: 'zone',
-        phase: 'http_request_cache_settings',
-        rules: standardRules
-      });
-    } else {
-      // Update ruleset
-      await cfReq(store.token, `/zones/${store.zoneId}/rulesets/${cacheRuleset.id}`, 'PUT', {
-        rules: standardRules
-      });
-    }
+    await putCacheRules(store, cacheRuleset?.id, buildCacheRules());
 
     // Set zone browser_cache_ttl to 0 (Respect origin) to stop clients caching HTML on device disk
     try {

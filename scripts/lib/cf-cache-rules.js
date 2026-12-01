@@ -56,10 +56,64 @@ const DYNAMIC_BYPASS_EXPR = DYNAMIC_PATHS.map(
 const ALL_BYPASS_EXPR = `${DYNAMIC_BYPASS_EXPR} or ${PROBE_BYPASS_EXPR}`;
 
 /**
+ * CRITICAL (2026-12-02): Next.js App Router client navigation fetches the SAME
+ * URL with `?_rsc=<hash>` + a `RSC: 1` header and expects `text/x-component`
+ * (flight data) instead of HTML. If the edge cache key ignores the query string,
+ * the HTML response and the RSC response share ONE cache entry — whichever is
+ * cached first is then served to the other. Symptoms: raw flight data shown on a
+ * product page, "Failed to fetch RSC payload", React error #441, blank/poisoned
+ * navigation. RSC requests must NEVER touch the edge cache.
+ */
+const RSC_BYPASS_EXPR =
+  '(http.request.uri.query contains "_rsc=") or any(http.request.headers["rsc"][*] ne "")';
+
+// Ad/analytics params only — stripped from the cache key so paid traffic still
+// shares one entry. Everything else (page, sort, category, filter, search, _rsc…)
+// MUST stay part of the key or the edge serves the wrong page.
+const TRACKING_QUERY_PARAMS = [
+  'fbclid',
+  'gclid',
+  'dclid',
+  'gbraid',
+  'wbraid',
+  'msclkid',
+  'ttclid',
+  'twclid',
+  'yclid',
+  'srsltid',
+  'mc_cid',
+  'mc_eid',
+  '_ga',
+  '_gl',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'utm_id',
+  'utm_source_platform',
+  'utm_creative_format',
+  'utm_marketing_tactic',
+];
+
+/**
+ * @param {{ customCacheKey?: boolean }} [options]
+ *   `customCacheKey` — Cloudflare only allows "Cache Key" overrides on paid
+ *   plans. When the zone is on Free, callers pass `false` and Cloudflare's
+ *   default key (full query string) is used, which is already correct.
  * @returns {Array<object>} Cloudflare `http_request_cache_settings` rules.
  */
-function buildCacheRules() {
+function buildCacheRules(options = {}) {
+  const { customCacheKey = true } = options;
   return [
+    {
+      // MUST be first: the App Router's flight-data requests share the page URL.
+      // Caching them poisons HTML (or vice-versa) — see RSC_BYPASS_EXPR comment.
+      expression: RSC_BYPASS_EXPR,
+      description: 'no-cache-rsc',
+      action: 'set_cache_settings',
+      action_parameters: { cache: false },
+    },
     {
       // Block caching for dynamic user routes AND probe/bot paths
       expression: ALL_BYPASS_EXPR,
@@ -99,18 +153,33 @@ function buildCacheRules() {
         // while targeted tag/URL purge delivers instant updates on admin saves.
         edge_ttl: { mode: 'override_origin', default: 600 },
         browser_ttl: { mode: 'override_origin', default: 0 },
-        // Strip all tracking/utm/fbclid query params from cache key.
-        // Verified working syntax on current CF Paid plan (exclude.all=true).
-        cache_key: {
-          custom_key: {
-            query_string: {
-              exclude: { all: true },
-            },
-          },
-        },
+        // Strip ONLY ad/analytics params. `exclude: { all: true }` was a bug:
+        // it collapsed every query variation (page/sort/category/search/_rsc)
+        // into one cache key, so a category or product URL could be served
+        // another variant's cached response.
+        ...(customCacheKey
+          ? {
+              cache_key: {
+                custom_key: {
+                  query_string: {
+                    exclude: { params: TRACKING_QUERY_PARAMS },
+                  },
+                },
+              },
+            }
+          : {}),
       },
     },
   ];
 }
 
-module.exports = { buildCacheRules, DYNAMIC_PATHS, PROBE_BYPASS_PATHS, DYNAMIC_BYPASS_EXPR, PROBE_BYPASS_EXPR, ALL_BYPASS_EXPR };
+module.exports = {
+  buildCacheRules,
+  DYNAMIC_PATHS,
+  PROBE_BYPASS_PATHS,
+  DYNAMIC_BYPASS_EXPR,
+  PROBE_BYPASS_EXPR,
+  ALL_BYPASS_EXPR,
+  RSC_BYPASS_EXPR,
+  TRACKING_QUERY_PARAMS,
+};

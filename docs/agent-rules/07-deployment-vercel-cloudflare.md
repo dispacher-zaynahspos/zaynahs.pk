@@ -250,7 +250,8 @@ For each store in the sequence, execute and document these 5 steps before touchi
 1. **`clone-setup.mjs` step `cf:rules` is MANDATORY** — NOT `{ optional: true }`. If CF cache rules fail to deploy, the clone setup MUST fail and report the error. No store ships without cache rules.
 2. **`check-setup-sync.mjs` MUST verify CF cache rules** on every `prebuild` / `npm run check:setup`. For each store in `env-backups/`, call CF API to verify the `http_request_cache_settings` ruleset has ≥ 3 rules. Block build if any store is missing rules.
 3. **After every `stores:all` or `stores:sync-cf`**, verify CF cache rules are deployed on all stores. The `stores:verify` step MUST check `cf-cache-status: HIT` (not DYNAMIC or MISS on warm requests).
-4. **Standard 4 CF cache rules** (deployed by `update-cf-cache-rules.mjs`):
+4. **Standard 5 CF cache rules** (deployed by `update-cf-cache-rules.mjs`):
+   - `no-cache-rsc`: **bypass** for Next.js App Router flight requests (`?_rsc=` query **or** `RSC` request header) — see rule 8, this MUST be the first rule
    - `no-cache-dynamic`: bypass for /cart, /checkout, /account, /api, /admin, /wishlist, /order, /login, /signup
    - `static-assets`: `/_next/static/*` → 1 year edge TTL
    - `html-pages`: all other pages → **30 days edge TTL** (freshness = purge-on-write)
@@ -258,6 +259,12 @@ For each store in the sequence, execute and document these 5 steps before touchi
 5. **If a store's CF `cf-cache-status` shows DYNAMIC or persistent MISS**, investigate immediately — likely cache rules are missing or the zone is in "Development Mode" (disables caching).
 6. **Never shorten the `html-pages` TTL to "fix" staleness.** It is 30 days on purpose: every admin write purges the edge (`revalidateStorefrontEdge` → `purge_everything`), so freshness does **not** depend on the TTL. A short TTL multiplies Vercel origin hits and burns bandwidth (the reason this rule caches HTML at all). If a store shows stale content, debug the purge path (webhook secret, `revalidateTag`, CF token) — not the TTL.
 7. **ONE shared source for the rules** — `scripts/lib/cf-cache-rules.js`. Both `deploy-cloudflare-rules.js` (clone setup, single store) and `update-cf-cache-rules.mjs` (`cf:rules:all`) import `buildCacheRules()` from it (RULE SSOT1). Never paste the rule array into another script.
+8. **NEVER strip query strings from the `html-pages` cache key** (post-mortem 2026-12-02, aze-collection + minimahal).
+   - **Bug:** `cache_key.custom_key.query_string.exclude = { all: true }` collapsed every query variation into ONE edge entry. Because the Next.js App Router fetches the *same* URL with `?_rsc=<hash>` + a `RSC: 1` header and expects `text/x-component` instead of HTML, the edge served **raw flight data to real browsers** (`/product/<slug>` returned `text/x-component`) and **HTML to the client router** → "Failed to fetch RSC payload", React error #441, blank/broken navigation. It also served one category's page for another (`/shop?category=boys` vs `/shop?category=kids`), which massively raised Vercel function invocations.
+   - **Mandatory:** the first rule is `no-cache-rsc` (`(http.request.uri.query contains "_rsc=") or any(http.request.headers["rsc"][*] ne "")` → `cache: false`). RSC requests must never touch the edge cache.
+   - **Mandatory:** only ad/analytics params (`fbclid`, `gclid`, `utm_*`, …) may be excluded from the cache key. `page`, `sort`, `category`, `filter`, `search`, `_rsc` **must** stay in the key.
+   - **Cloudflare Free zones are not entitled to a custom cache key** → `buildCacheRules({ customCacheKey: false })`; `deploy-cloudflare-rules.js` retries automatically on the `not entitled to use the custom cache key override` error. Cloudflare's default key (full query string) is correct.
+   - **Verification gate (every store):** `/product/<slug>` → `content-type: text/html`, `/product/<slug>?_rsc=x` with `RSC: 1` → `content-type: text/x-component`, and `cf-cache-status: MISS` (bypass) on the RSC request. A `text/x-component` response to a normal browser request = cache poisoned, purge + redeploy rules immediately.
 
 ---
 

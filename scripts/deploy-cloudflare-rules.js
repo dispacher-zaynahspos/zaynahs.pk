@@ -182,18 +182,31 @@ async function deployRules() {
     
     console.log('Deploying cache rules...');
     const url = `https://api.cloudflare.com/client/v4/zones/${zoneId}/rulesets/${rulesetId}`;
-    const res = await fetch(url, {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload)
-    });
-    
-    const data = await res.json();
+    const putRules = async (body) => {
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${apiToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+      return { res, data: await res.json() };
+    };
+
+    let { data } = await putRules(payload);
+
+    // Cloudflare Free zones are not entitled to a custom Cache Key. Cloudflare's
+    // default key already includes the full query string (which is what we want),
+    // so retry without the override instead of failing the whole deployment.
+    const notEntitled = JSON.stringify(data.errors || []).includes('custom cache key');
+    if (!data.success && notEntitled) {
+      console.warn('Zone is not entitled to a custom cache key — retrying with Cloudflare\'s default key (full query string).');
+      ({ data } = await putRules({ rules: buildCacheRules({ customCacheKey: false }) }));
+    }
+
     if (data.success) {
-      console.log('SUCCESS: All 4 Cache Rules have been successfully deployed!');
+      console.log('SUCCESS: All Cache Rules have been successfully deployed!');
       console.log(JSON.stringify(data.result.rules.map(r => r.description), null, 2));
     } else {
       console.error('FAILED to deploy rules:', JSON.stringify(data.errors, null, 2));
