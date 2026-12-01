@@ -121,12 +121,13 @@ STRICT SEO & COPYWRITING INSTRUCTIONS:
 4. FAQ Schema MUST contain 3-5 relevant questions and answers providing structured information about sizing, materials, delivery, and exchange, utilizing the brand contact and address details if relevant.
 5. CRITICAL: You MUST ALWAYS use the EXACT Brand Name provided above ("${brandName}"). NEVER use a placeholder, a previous store name, or any other brand name anywhere in the output.
 6. MANDATORY PRODUCT TITLE FORMULA (STRICTLY <= 60 CHARACTERS):
-   - Formula: [Gender/Audience] [Product] [Fabric/Material] [Age/Size] – [Season/Benefit] | [Brand]
+   - Formula: [Gender/Audience] [Product] [Fabric/Material] [Age/Size] – [Season/Benefit]
    - Examples:
-     * Boys Fleece Tracksuit 2-12 Years – Winter | ${brandName}
-     * Girls Cord Set Cotton 1-10 Years – Summer | ${brandName}
-     * Kids Night Suit Jersey 2-12 Years – COD Pakistan | ${brandName}
-     * Girls Beige Sweatshirt & Pants Set 2-12y – Winter | ${brandName}
+     * Boys Fleece Tracksuit 2-12 Years – Winter
+     * Girls Cord Set Cotton 1-10 Years – Summer
+     * Kids Night Suit Jersey 2-12 Years – COD Pakistan
+     * Girls Beige Sweatshirt & Pants Set 2-12y – Winter
+   - CRITICAL: NEVER append the brand name to the title or to the product name. The storefront adds the brand automatically (page title template + product page heading), so including it here duplicates it in Google results.
    - CRITICAL LENGTH LIMIT: "seo_title" MUST NEVER exceed 60 characters total so that Google never truncates it on desktop or mobile SERPs.
 7. MANDATORY IMAGE ALT TEXT FORMULA:
    - Formula: [Gender] [Color] [Product] [Age Range] Pakistan

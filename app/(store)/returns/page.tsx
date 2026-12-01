@@ -1,6 +1,6 @@
 import React from 'react';
 import { getSettings } from '@/lib/services/settings';
-import { getDomainBrand } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 
 export const revalidate = 2592000; // 30 days ISR — webhooks purge on admin save
@@ -14,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
     const title = `Return & Exchange Policy | ${brand.name}`;
     const description = `Read our return and exchange policy at ${brand.name}. We offer easy exchanges and returns to ensure you have the best experience.`;
     return {
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: stripBrandSuffix(title, brand.name),
       description,
       alternates: { canonical: `${siteUrl}/returns` },
       openGraph: { title, description, url: `${siteUrl}/returns`, type: 'website', images: ogImage ? [{ url: ogImage, width: 1200, height: 630, alt: brand.name }] : [] },

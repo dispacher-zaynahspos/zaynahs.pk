@@ -4,7 +4,7 @@ import { getGlobalReviews } from '@/lib/services/reviews';
 import { getSocialProofs } from '@/lib/services/social-proof';
 import { getSettings } from '@/lib/services/settings';
 import { getDomainConfig } from '@/lib/config/domains';
-import { getDomainBrand } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import ReviewsPageClient from './ReviewsPageClient';
 
@@ -21,7 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
     const title = `Customer Reviews | ${brand.name}`;
     const description = `Read authentic customer reviews and ratings at ${brand.name}. See what our customers are saying about our products.`;
     return {
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: stripBrandSuffix(title, brand.name),
       description,
       alternates: { canonical: `${siteUrl}/reviews` },
       openGraph: {

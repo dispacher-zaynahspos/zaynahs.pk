@@ -1,6 +1,6 @@
 import React from 'react';
 import { getSettings } from '@/lib/services/settings';
-import { getDomainBrand } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 
 export const revalidate = 2592000; // 30 days ISR — webhooks purge on admin save
@@ -14,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
     const title = `Frequently Asked Questions (FAQ) | ${brand.name}`;
     const description = `Find answers to frequently asked questions at ${brand.name} about shipping, delivery, payments, returns, and orders.`;
     return {
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: stripBrandSuffix(title, brand.name),
       description,
       alternates: { canonical: `${siteUrl}/faq` },
       openGraph: {

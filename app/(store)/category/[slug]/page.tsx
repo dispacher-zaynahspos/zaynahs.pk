@@ -5,7 +5,7 @@ import { getSettings } from '@/lib/services/settings';
 import { getCategories, getCategoryBySlug } from '@/lib/services/categories';
 import { getCollections } from '@/lib/services/collections';
 import { getProducts } from '@/lib/services/products';
-import { getDomainBrand, cleanBrandName } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, cleanBrandName, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 import { stripHtmlTags } from '@/lib/utils/stripHtml';
 import ShopPage from '@/components/store/ShopPage';
@@ -49,6 +49,8 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     const siteUrl = `${brand.protocol}://${brand.domain}`;
 
     const title = cleanBrandName(seoMeta?.seo_title, brand.name) || `Buy ${category.name} Online in Pakistan | ${brand.name}`;
+    const ogTitle = title;
+    const pageTitle = stripBrandSuffix(title, brand.name);
     const rawDesc = cleanBrandName(seoMeta?.meta_description, brand.name) || category.description || `Explore our ${category.name} collection at ${brand.name}. High quality, best prices, cash on delivery across Pakistan.`;
     const description = stripHtmlTags(rawDesc).slice(0, 160);
     const imageUrl = category.image_url || settings.banner_url || settings.logo_url || settings.favicon_url || '';
@@ -56,13 +58,14 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 
     return {
       metadataBase: new URL(siteUrl),
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: pageTitle,
       description,
       alternates: {
         canonical: canonicalUrl,
       },
       openGraph: {
-        title,
+        title: ogTitle,
         description,
         url: canonicalUrl,
         type: 'website',

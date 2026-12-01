@@ -14,7 +14,7 @@ import SocialFeedRibbon from '@/components/store/SocialFeedRibbon';
 import { getCatalogGridStyle, getContentWidthClass, CATALOG_SECTION_PADDING } from '@/lib/utils/responsiveGrid';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { cleanLocalhostUrls } from '@/lib/site-url';
-import { getDomainBrand, cleanBrandName } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, cleanBrandName, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 import Breadcrumb from '@/components/Breadcrumb';
 
@@ -91,6 +91,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const siteUrl = `${brand.protocol}://${brand.domain}`;
 
     const title = cleanBrandName(seoMeta?.seo_title, brand.name) || `${product.name} | ${brand.name}`;
+    const ogTitle = seoMeta?.og_title || title;
+    // The root layout title template appends the brand — never append it here.
+    const pageTitle = stripBrandSuffix(title, brand.name);
     
     const rawDescription = cleanBrandName(seoMeta?.meta_description, brand.name) || cleanMetaDescription(product.description || '', siteUrl);
     const description = rawDescription.length > 160 ? `${rawDescription.slice(0, 157)}...` : rawDescription;
@@ -102,7 +105,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
     return {
       metadataBase: new URL(siteUrl),
-      title,
+      title: pageTitle,
       description,
       keywords: seoMeta?.keywords ? seoMeta.keywords.split(',').map((k: string) => k.trim()) : (product.tags && product.tags.length > 0 ? product.tags : undefined),
       alternates: {
@@ -113,7 +116,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
         follow: true,
       },
       openGraph: {
-        title: seoMeta?.og_title || title,
+        title: ogTitle,
         description: seoMeta?.og_description || description,
         url: canonicalUrl,
         type: 'website', // NOTE: OpenGraph 'product' type below via product:* tags; keep 'website' for Next OG typing
@@ -121,7 +124,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       },
       twitter: {
         card: 'summary_large_image',
-        title: seoMeta?.twitter_title || title,
+        title: seoMeta?.twitter_title || ogTitle,
         description: seoMeta?.twitter_description || description,
         images: [{ url: imageUrl, alt: product.images?.[0]?.alt || product.name }],
       },

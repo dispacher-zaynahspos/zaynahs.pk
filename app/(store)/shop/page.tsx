@@ -4,7 +4,7 @@ import { getProducts } from '@/lib/services/products';
 import { getCategories, getCategoryBySlug } from '@/lib/services/categories';
 import { getCollections, fetchCollectionBySlug } from '@/lib/services/collections';
 import { getSettings } from '@/lib/services/settings';
-import { getDomainBrand, cleanBrandName } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, cleanBrandName, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { Metadata } from 'next';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -59,7 +59,8 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 
     return {
       metadataBase: new URL(siteUrl),
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: stripBrandSuffix(title, brand.name),
       description,
       alternates: {
         canonical: canonicalUrl,

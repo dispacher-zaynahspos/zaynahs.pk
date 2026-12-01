@@ -50,6 +50,38 @@ export async function getDomainBrand(): Promise<{ name: string; tagline: string;
 }
 
 
+/**
+ * Removes the brand from the END of a page title (one or more times).
+ *
+ * WHY: `app/layout.tsx` owns the brand through the title template
+ * (`%s - <Brand>`). Any page metadata that ALSO appends the brand
+ * (`"Shop Products | Brand"`) produced `"Shop Products | Brand - Brand"` in
+ * <title>, which is a real SEO defect. Pages must pass the plain page title and
+ * let the layout template add the brand exactly once.
+ *
+ * Separators handled: `|`, `-`, `–`, `—`, `·`. Matching is case-insensitive.
+ */
+export function stripBrandSuffix(text: string | null | undefined, brandName: string): string {
+  if (!text) return '';
+  const brand = (brandName || '').trim();
+  if (!brand) return text.trim();
+
+  const escaped = brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let out = text.trim();
+
+  // Loop so `"X | Brand | Brand"` collapses fully.
+  for (let i = 0; i < 5; i += 1) {
+    const before = out;
+    for (const sep of ['\\|', '-', '–', '—', '·']) {
+      out = out.replace(new RegExp(`\\s*${sep}\\s*${escaped}\\s*$`, 'i'), '');
+    }
+    out = out.trim();
+    if (out === before) break;
+  }
+
+  return out || text.trim();
+}
+
 export function cleanBrandName(text: string | null | undefined, currentBrandName: string): string {
   if (!text) return '';
   // Legacy hardcoded names come from the environment — never from source.

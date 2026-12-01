@@ -1,6 +1,6 @@
 import React from 'react';
 import { getSettings } from '@/lib/services/settings';
-import { getDomainBrand } from '@/lib/utils/getDomainBrand';
+import { getDomainBrand, stripBrandSuffix } from '@/lib/utils/getDomainBrand';
 import { getDomainConfig } from '@/lib/config/domains';
 import { Metadata } from 'next';
 
@@ -15,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
     const title = `Privacy Policy | ${brand.name}`;
     const description = `Read our privacy policy to understand how ${brand.name} collects, uses, and protects your personal data.`;
     return {
-      title,
+      // The root layout title template appends the brand — never append it here.
+      title: stripBrandSuffix(title, brand.name),
       description,
       alternates: { canonical: `${siteUrl}/privacy-policy` },
       openGraph: {
