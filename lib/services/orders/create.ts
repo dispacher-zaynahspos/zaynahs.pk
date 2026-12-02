@@ -7,6 +7,7 @@ import { setCustomerSessionCookie } from '@/lib/utils/customer-auth';
 import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
 import { mapOrder, OrderRow } from './types';
+import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
 
 /** Minimal customer row shape used during guest customer resolution. */
 interface CustomerLookupRow {
@@ -36,24 +37,10 @@ export const createOrder = async (order: {
   idempotencyKey?: string;
   honeypot?: string;
   renderedAt?: number;
+  skipSecurity?: boolean;
 }): Promise<Order> => {
   try {
-    // Abuse & automated spam protection (honeypot + human entropy + fail-open burst guard)
-    const secCheck = await verifyOrderSecurity({
-      phone: order.customerPhone,
-      honeypot: order.honeypot,
-      renderedAt: order.renderedAt,
-    });
-    if (!secCheck.allowed) {
-      console.warn('[orders] createOrder blocked by security guard:', secCheck.reason);
-      throw new Error(secCheck.reason || 'Order submission blocked due to suspicious activity.');
-    }
-
-    const session = await getCustomerSession();
-    let customerId = session ? session.id : null;
-
-    // Server-side phone validation — never trust the client. Blocks junk like
-    // "888" from being persisted. Store the canonical national form (03XXXXXXXXX).
+    // Server-side phone validation first (pure CPU, 0ms) — blocks junk before touching DB.
     if (!order.customerPhone || !isValidPkMobile(order.customerPhone)) {
       throw new Error('A valid Pakistani mobile number is required (e.g. 0300 1234567).');
     }
@@ -66,72 +53,32 @@ export const createOrder = async (order: {
         : order.shippingAddress,
     };
 
-    console.log('[orders] Step 1: customerId resolved to', customerId);
+    // Run security check, customer session lookup, and live DB stock check in parallel
+    const [secCheck, session, stockCheck] = await Promise.all([
+      order.skipSecurity
+        ? Promise.resolve({ allowed: true as const })
+        : verifyOrderSecurity({
+            phone: normalizedPhone,
+            honeypot: order.honeypot,
+            renderedAt: order.renderedAt,
+          }),
+      getCustomerSession(),
+      validateCartItemsStock(order.items || []),
+    ]);
 
-    // ── Server-side Stock & Price Validation ─────────────────────────────
-    if (order.items && order.items.length > 0) {
-      const productIds = Array.from(
-        new Set(order.items.map((it) => it.product?.id).filter(Boolean))
-      ) as string[];
-
-      if (productIds.length > 0) {
-        const { data: dbProducts, error: pErr } = await supabaseAdmin
-          .from('products')
-          .select('id, name, price, stock, is_active, deleted_at, is_service, product_variants(id, stock, price, active, size, color, custom_value)')
-          .in('id', productIds);
-
-        if (!pErr && dbProducts) {
-          const productMap = new Map(dbProducts.map((p) => [p.id, p]));
-
-          for (const item of order.items) {
-            const pId = item.product?.id;
-            if (!pId) continue;
-            const dbProduct = productMap.get(pId);
-            if (!dbProduct || !dbProduct.is_active || dbProduct.deleted_at) {
-              throw new Error(`Product "${item.product?.name || 'Selected product'}" is no longer available.`);
-            }
-
-            const qty = item.quantity || 1;
-            const variantId = item.selected_variant?.id || (item as unknown as { variant_id?: string })?.variant_id;
-            const variantLabel = item.selected_variant?.size || item.selected_variant?.custom_value || (item as unknown as { size?: string; variant_label?: string })?.size || (item as unknown as { variant_label?: string })?.variant_label;
-
-            type DbVariant = {
-              id: string;
-              stock: number | null;
-              price: number | null;
-              active: boolean | null;
-              size?: string | null;
-              color?: string | null;
-              custom_value?: string | null;
-            };
-
-            const variants = (dbProduct.product_variants || []) as unknown as DbVariant[];
-
-            if (Array.isArray(variants) && variants.length > 0) {
-              const dbVariant = (variantId
-                ? variants.find((v) => v.id === variantId)
-                : null) || (variantLabel
-                ? variants.find((v) => v.size === variantLabel || v.custom_value === variantLabel)
-                : null);
-
-              if (dbVariant) {
-                if (dbVariant.active === false) {
-                  throw new Error(`Selected variant of "${dbProduct.name}" is no longer available.`);
-                }
-                if (!dbProduct.is_service && typeof dbVariant.stock === 'number' && dbVariant.stock < qty) {
-                  throw new Error(`Insufficient stock for "${dbProduct.name} (${dbVariant.size || variantLabel || 'Variant'})" (${dbVariant.stock} available).`);
-                }
-                continue;
-              }
-            }
-
-            if (!dbProduct.is_service && typeof dbProduct.stock === 'number' && dbProduct.stock < qty) {
-              throw new Error(`Insufficient stock for "${dbProduct.name}" (${dbProduct.stock} available).`);
-            }
-          }
-        }
-      }
+    if (!secCheck.allowed) {
+      console.warn('[orders] createOrder blocked by security guard:', secCheck.reason);
+      throw new Error(secCheck.reason || 'Order submission blocked due to suspicious activity.');
     }
+
+    if (stockCheck.issues.length > 0) {
+      throw new StockValidationError(
+        formatStockIssueMessage(stockCheck.issues),
+        stockCheck.issues
+      );
+    }
+
+    let customerId = session ? session.id : null;
 
     // Auto-create/lookup guest customer record if phone or email is provided and customer is not logged in
     if (!customerId && (order.customerPhone || order.customerEmail)) {
@@ -391,46 +338,40 @@ export const createOrder = async (order: {
       console.error('[orders] structured items/address insert skipped:', structErr);
     }
 
-    // ── Inventory deduction (atomic per order) ───────────────────────────
-    // Active by default unless AUTO_DEDUCT_STOCK is explicitly set to 'false'.
-    // Idempotent: `deduct_stock_for_order` only deducts once per order via stock_deducted_at marker.
+    // ── Inventory deduction + guest session cookie in parallel ─────────────
+    // Deduction is idempotent via stock_deducted_at marker (RULE E1).
+    // WhatsApp-only ordering (RULE #0.6): no email dispatch on order creation.
+    const postOrderTasks: Promise<unknown>[] = [];
     if (process.env.AUTO_DEDUCT_STOCK !== 'false') {
-      try {
-        const { error: stockErr } = await supabaseAdmin.rpc('deduct_stock_for_order', {
-          p_order_id: orderRow.id,
-        });
-        if (stockErr) console.error('[orders] stock deduction failed:', stockErr);
-      } catch (stockErr) {
-        console.error('[orders] stock deduction threw:', stockErr);
-      }
+      postOrderTasks.push(
+        (async () => {
+          try {
+            const { error: stockErr } = await supabaseAdmin.rpc('deduct_stock_for_order', {
+              p_order_id: orderRow.id,
+            });
+            if (stockErr) console.error('[orders] stock deduction failed:', stockErr);
+          } catch (stockErr) {
+            console.error('[orders] stock deduction threw:', stockErr);
+          }
+        })()
+      );
     }
 
-    // Await email dispatch with fail-safe error boundary so serverless runtime does not terminate before delivery completes
-    try {
-      const { onOrderPlaced } = await import('@/lib/email/triggers');
-      await onOrderPlaced(mapped, {
-        email: order.customerEmail || (mapped as unknown as { customer_email?: string })?.customer_email,
-        name: order.customerName,
-        phone: order.customerPhone,
-      });
-    } catch (emailErr) {
-      console.error('[Email Trigger] order creation onOrderPlaced failed:', emailErr);
-    }
-
-    // Auto-login: after placing an order the customer's details are already known,
-    // so establish a session for the linked customer if they weren't logged in.
-    // Fault-tolerant — a cookie failure must never break order creation.
     if (!session && customerId) {
-      try {
-        await setCustomerSessionCookie({
+      postOrderTasks.push(
+        setCustomerSessionCookie({
           id: customerId,
           name: order.customerName || 'Guest Customer',
           email: order.customerEmail ? order.customerEmail.trim().toLowerCase() : null,
           phone: order.customerPhone || null,
-        });
-      } catch (loginErr) {
-        console.error('[orders] auto-login after order skipped:', loginErr);
-      }
+        }).catch((loginErr) => {
+          console.error('[orders] auto-login after order skipped:', loginErr);
+        })
+      );
+    }
+
+    if (postOrderTasks.length > 0) {
+      await Promise.all(postOrderTasks);
     }
 
     return mapped;

@@ -3,7 +3,53 @@
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, FailedOrderAttempt } from '@/lib/types';
+import { pktStartISO, pktEndISO } from '@/lib/utils/dateFilters';
 import { mapOrder, OrderRow } from './types';
+
+export const getOrdersForLog = async (options?: {
+  timeRange?: string;
+  limit?: number;
+}): Promise<{ orders: Order[]; totalCount: number; timeRange: string }> => {
+  const timeRange =
+    options?.timeRange && ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'all'].includes(options.timeRange)
+      ? options.timeRange
+      : 'today';
+  const limit = options?.limit ?? 50;
+
+  try {
+    let query = supabaseAdmin
+      .from('orders')
+      .select('*', { count: 'exact' })
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+
+    const now = Date.now();
+    const DAY = 86_400_000;
+    if (timeRange === 'today') {
+      query = query.gte('created_at', pktStartISO(now)).lte('created_at', pktEndISO(now));
+    } else if (timeRange === 'yesterday') {
+      query = query.gte('created_at', pktStartISO(now - DAY)).lte('created_at', pktEndISO(now - DAY));
+    } else if (timeRange === 'tomorrow') {
+      query = query.gte('created_at', pktStartISO(now + DAY)).lte('created_at', pktEndISO(now + DAY));
+    } else if (timeRange === 'last7') {
+      query = query.gte('created_at', pktStartISO(now - 7 * DAY)).lte('created_at', pktEndISO(now));
+    } else if (timeRange === 'last30') {
+      query = query.gte('created_at', pktStartISO(now - 30 * DAY)).lte('created_at', pktEndISO(now));
+    }
+
+    const { data, error, count } = await query.range(0, limit - 1);
+    if (error) throw error;
+
+    const orders = (data ?? [])
+      .filter((r) => !r.deleted_at && r.status !== 'trash' && r.status !== 'deleted')
+      .map(mapOrder);
+
+    return { orders, totalCount: count ?? orders.length, timeRange };
+  } catch (error) {
+    console.error('[orders] getOrdersForLog failed:', error);
+    return { orders: [], totalCount: 0, timeRange };
+  }
+};
 
 export const getOrders = async (): Promise<Order[]> => {
   try {
@@ -29,6 +75,7 @@ export const getFailedOrderAttempts = async (limit = 50): Promise<FailedOrderAtt
     const { data, error } = await supabaseAdmin
       .from('failed_order_attempts')
       .select('*')
+      .is('recovered_at', null)
       .order('created_at', { ascending: false })
       .limit(limit);
 

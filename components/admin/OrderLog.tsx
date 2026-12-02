@@ -17,14 +17,22 @@ import { useOrderLogState } from './order-log/hooks/useOrderLogState';
 
 interface OrderLogProps {
   initialOrders: Order[];
+  initialTotalRows?: number;
+  initialDateFilter?: string;
   settings: StoreSettings;
   initialFailedAttempts?: FailedOrderAttempt[];
 }
 
-export default function OrderLog({ initialOrders, settings, initialFailedAttempts = [] }: OrderLogProps) {
-  const o = useOrderLogState({ initialOrders, settings });
+export default function OrderLog({
+  initialOrders,
+  initialTotalRows,
+  initialDateFilter,
+  settings,
+  initialFailedAttempts = [],
+}: OrderLogProps) {
+  const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, settings });
   const [isFailedModalOpen, setIsFailedModalOpen] = useState(false);
-  const failedAttempts = initialFailedAttempts;
+  const [failedAttempts, setFailedAttempts] = useState<FailedOrderAttempt[]>(initialFailedAttempts);
   const { scrollRef: mobileTabsRef, scrollIntoView: scrollMobileTabIntoView } = useHorizontalScroll<HTMLDivElement>();
   const { scrollRef: desktopTabsRef, scrollIntoView: scrollDesktopTabIntoView } = useHorizontalScroll<HTMLDivElement>();
 
@@ -392,6 +400,12 @@ export default function OrderLog({ initialOrders, settings, initialFailedAttempt
         onClose={() => setIsFailedModalOpen(false)}
         failedAttempts={failedAttempts}
         settings={settings}
+        onAttemptRemoved={(id) => setFailedAttempts((prev) => prev.filter((a) => a.id !== id))}
+        onClearedAll={() => setFailedAttempts([])}
+        onOrderConverted={(id) => {
+          setFailedAttempts((prev) => prev.filter((a) => a.id !== id));
+          setIsFailedModalOpen(false);
+        }}
       />
     </div>
   );

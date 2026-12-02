@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/common/EmptyState';
-import { ShoppingCart, Eye, Trash2, Calendar, Phone, ExternalLink } from '@/components/common/Icons';
+import { ShoppingCart, Eye, Trash2, Phone, Mail } from '@/components/common/Icons';
 import { timeAgo } from '@/lib/utils/dateFilters';
-import { formatPrice } from '@/lib/utils/whatsapp';
+import { formatPrice, buildAbandonedCartWhatsAppURL, buildAbandonedCartEmailURL } from '@/lib/utils/whatsapp';
+import { StoreSettings } from '@/lib/types';
 import { AbandonedCart } from './AbandonedCartTypes';
 import { saveAdminNavContext, getAdminNavContext, restoreAdminNavScrollAndHighlight } from '@/lib/hooks/useAdminNav';
 
@@ -25,6 +27,7 @@ interface AbandonedCartTableProps {
   selectedIds?: string[];
   onToggleSelect?: (id: string) => void;
   onToggleSelectAll?: () => void;
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer'> | null;
 }
 
 export default function AbandonedCartTable({
@@ -44,7 +47,40 @@ export default function AbandonedCartTable({
   selectedIds = [],
   onToggleSelect,
   onToggleSelectAll,
+  settings,
 }: AbandonedCartTableProps) {
+  const router = useRouter();
+
+  const handleOpenCartDetail = (cart: AbandonedCart) => {
+    if (typeof window !== 'undefined') {
+      const container = document.getElementById('admin-main-content');
+      saveAdminNavContext({
+        sourceUrl: window.location.pathname + window.location.search,
+        currentPage: currentPage,
+        scrollPosition: container ? container.scrollTop : window.scrollY,
+        lastOpenedId: cart.id,
+      });
+      sessionStorage.setItem(
+        'admin_abandoned_carts_return_url',
+        window.location.pathname + window.location.search
+      );
+      try {
+        const cartsMap: Record<string, AbandonedCart> = {};
+        filteredCarts.slice(0, 120).forEach((c) => {
+          cartsMap[c.id] = c;
+        });
+        sessionStorage.setItem(
+          'admin_active_abandoned_carts_cache',
+          JSON.stringify({
+            cartIds: filteredCarts.map((c) => c.id),
+            carts: cartsMap,
+          })
+        );
+      } catch {}
+    }
+    router.push(`/admin/abandoned-carts/detail?id=${cart.id}`);
+  };
+
   useEffect(() => {
     if (paginatedCarts.length > 0) {
       const ctx = getAdminNavContext('/admin/abandoned-carts');
@@ -123,24 +159,15 @@ export default function AbandonedCartTable({
               const isSelected = selectedIds.includes(cart.id);
               const itemsCount = cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0);
               const hasPhone = Boolean(cart.customerPhone);
-              const rawPhone = (cart.customerPhone || '').replace(/\D/g, '');
+              const hasEmail = Boolean(cart.customerEmail);
+              const whatsappUrl = hasPhone ? buildAbandonedCartWhatsAppURL(cart, settings) : '';
+              const emailUrl = hasEmail ? buildAbandonedCartEmailURL(cart, settings) : '';
 
               return (
                 <tr
                   key={cart.id}
                   id={`abandoned-cart-row-${cart.id}`}
-                  onClick={() => {
-                    if (typeof window !== 'undefined') {
-                      const container = document.getElementById('admin-main-content');
-                      saveAdminNavContext({
-                        sourceUrl: window.location.pathname + window.location.search,
-                        currentPage: currentPage,
-                        scrollPosition: container ? container.scrollTop : window.scrollY,
-                        lastOpenedId: cart.id,
-                      });
-                    }
-                    setSelectedCartId(cart.id);
-                  }}
+                  onClick={() => handleOpenCartDetail(cart)}
                   className={`block md:table-row mb-4 md:mb-0 border md:border-0 rounded-lg md:rounded-none shadow-sm md:shadow-none md:shadow-xs bg-white dark:bg-[#16162a] hover:bg-gray-50/50 dark:hover:bg-white/3 transition-all cursor-pointer align-middle ${
                     isSelected ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                   }`}
@@ -153,7 +180,7 @@ export default function AbandonedCartTable({
                           {cart.customerName ? `Cart: ${cart.customerName}` : `Cart #${cart.sessionId.slice(-6)}`}
                         </span>
                         <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border ${getStatusBadgeStyles(cart)}`}>
-                          {cart.orderPlaced ? 'Recovered' : cart.emailSent ? 'Email Sent' : 'Pending'}
+                          {cart.orderPlaced ? 'Recovered' : hasPhone ? 'Recoverable' : 'Pending'}
                         </span>
                       </div>
                       <input
@@ -203,7 +230,7 @@ export default function AbandonedCartTable({
                     <div className="min-w-0 space-y-0.5">
                       {cart.customerPhone ? (
                         <a
-                          href={`https://wa.me/${rawPhone}`}
+                          href={whatsappUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline truncate max-w-full"
@@ -216,9 +243,13 @@ export default function AbandonedCartTable({
                         <span className="text-xs text-gray-400 italic">No phone</span>
                       )}
                       {cart.customerEmail && (
-                        <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-full">
+                        <a
+                          href={emailUrl}
+                          className="block text-[10.5px] text-indigo-600 dark:text-indigo-400 hover:underline truncate max-w-full"
+                          title="Send recovery email"
+                        >
                           {cart.customerEmail}
-                        </p>
+                        </a>
                       )}
                     </div>
                   </td>
@@ -238,7 +269,7 @@ export default function AbandonedCartTable({
                   <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2 min-w-0">
                     <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Status</span>
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider border truncate max-w-full ${getStatusBadgeStyles(cart)}`}>
-                      {cart.orderPlaced ? 'Recovered' : cart.emailSent ? 'Email Sent' : hasPhone ? 'Recoverable' : 'Anonymous'}
+                      {cart.orderPlaced ? 'Recovered' : hasPhone ? 'Recoverable' : 'Anonymous'}
                     </span>
                   </td>
 
@@ -269,13 +300,22 @@ export default function AbandonedCartTable({
                     <div className="flex items-center justify-end md:justify-center gap-1.5">
                       {hasPhone && (
                         <a
-                          href={`https://wa.me/${rawPhone}`}
+                          href={whatsappUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 transition-colors"
                           title="Direct WhatsApp Recovery"
                         >
                           <Phone className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                      {hasEmail && (
+                        <a
+                          href={emailUrl}
+                          className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 transition-colors"
+                          title="Direct Email Recovery"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
                         </a>
                       )}
                       <button

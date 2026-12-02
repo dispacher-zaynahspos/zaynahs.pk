@@ -5,11 +5,40 @@ import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { StoreSettings } from '@/lib/types';
 import { AbandonedCart } from '../components';
+
+const ABANDONED_CACHE_KEY = 'admin_abandoned_carts_cache_v1';
+const ABANDONED_CACHE_TTL_MS = 3 * 60 * 1000;
+
+function readAbandonedCache(): AbandonedCart[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(ABANDONED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { carts?: AbandonedCart[]; ts?: number };
+    if (!parsed?.ts || !Array.isArray(parsed.carts)) return null;
+    if (Date.now() - parsed.ts > ABANDONED_CACHE_TTL_MS) return null;
+    return parsed.carts;
+  } catch {
+    return null;
+  }
+}
+
+function writeAbandonedCache(carts: AbandonedCart[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(
+      ABANDONED_CACHE_KEY,
+      JSON.stringify({ carts: carts.slice(0, 250), ts: Date.now() })
+    );
+  } catch {}
+}
 
 export function useAbandonedCartsData() {
   const { confirm } = useConfirm();
   const [carts, setCarts] = useState<AbandonedCart[]>([]);
+  const [settings, setSettings] = useState<Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer'> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -21,24 +50,29 @@ export function useAbandonedCartsData() {
   const itemsPerPage = 50;
   const [selectedCartId, setSelectedCartId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [converting, setConverting] = useState<string | null>(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const fetchCarts = useCallback(async () => {
+  const fetchCarts = useCallback(async (silent = false) => {
     // Timeout guard so the skeleton can never hang forever on a stalled request.
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setError(false);
       const res = await fetch('/api/admin/abandoned-carts', { signal: controller.signal });
       if (!res.ok) throw new Error('Failed to load');
       const data = await res.json();
-      setCarts(data.carts || []);
+      const nextCarts = (data.carts || []) as AbandonedCart[];
+      setCarts(nextCarts);
+      writeAbandonedCache(nextCarts);
     } catch {
-      setError(true);
-      toast.error('Failed to load abandoned carts');
+      if (!silent) {
+        setError(true);
+        toast.error('Failed to load abandoned carts');
+      }
     } finally {
       clearTimeout(timeout);
       setLoading(false);
@@ -46,7 +80,20 @@ export function useAbandonedCartsData() {
   }, []);
 
   useEffect(() => {
-    fetchCarts();
+    const cached = readAbandonedCache();
+    if (cached && cached.length > 0) {
+      setCarts(cached);
+      setLoading(false);
+      fetchCarts(true); // Silent SWR refresh
+    } else {
+      fetchCarts(false);
+    }
+    fetch('/api/settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') setSettings(data);
+      })
+      .catch(() => {});
 
     const supabase = createClient();
     interface AbandonedCartRow {
@@ -62,6 +109,9 @@ export function useAbandonedCartsData() {
       items?: AbandonedCart['items'] | null;
       subtotal?: number | string | null;
       currency?: string | null;
+      checkout_url?: string | null;
+      notes?: string | null;
+      status_logs?: AbandonedCart['statusLogs'] | null;
       email_sent?: boolean | null;
       email_sent_at?: string | null;
       order_placed?: boolean | null;
@@ -84,6 +134,9 @@ export function useAbandonedCartsData() {
       items: row.items ?? [],
       subtotal: row.subtotal ? parseFloat(row.subtotal.toString()) : 0,
       currency: row.currency || 'PKR',
+      checkoutUrl: row.checkout_url ?? undefined,
+      notes: row.notes ?? undefined,
+      statusLogs: Array.isArray(row.status_logs) ? row.status_logs : [],
       emailSent: row.email_sent ?? false,
       emailSentAt: row.email_sent_at || undefined,
       orderPlaced: row.order_placed ?? false,
@@ -104,13 +157,23 @@ export function useAbandonedCartsData() {
             const newCart = mapRealtimeCart(payload.new as AbandonedCartRow);
             setCarts(prev => {
               if (prev.some(c => c.id === newCart.id)) return prev;
-              return [newCart, ...prev];
+              const next = [newCart, ...prev];
+              writeAbandonedCache(next);
+              return next;
             });
           } else if (payload.eventType === 'UPDATE') {
             const updatedCart = mapRealtimeCart(payload.new as AbandonedCartRow);
-            setCarts(prev => prev.map(c => c.id === updatedCart.id ? updatedCart : c));
+            setCarts(prev => {
+              const next = prev.map(c => c.id === updatedCart.id ? updatedCart : c);
+              writeAbandonedCache(next);
+              return next;
+            });
           } else if (payload.eventType === 'DELETE') {
-            setCarts(prev => prev.filter(c => c.id !== payload.old.id));
+            setCarts(prev => {
+              const next = prev.filter(c => c.id !== payload.old.id);
+              writeAbandonedCache(next);
+              return next;
+            });
           }
         }
       )
@@ -137,7 +200,11 @@ export function useAbandonedCartsData() {
     try {
       const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Delete failed');
-      setCarts(prev => prev.filter(c => c.id !== id));
+      setCarts(prev => {
+        const next = prev.filter(c => c.id !== id);
+        writeAbandonedCache(next);
+        return next;
+      });
       if (selectedCartId === id) setSelectedCartId(null);
       toast.success('Cart removed successfully');
     } catch {
@@ -334,7 +401,11 @@ export function useAbandonedCartsData() {
         body: JSON.stringify({ ids: selectedIds })
       });
       if (!res.ok) throw new Error('Bulk delete failed');
-      setCarts(prev => prev.filter(c => !selectedIds.includes(c.id)));
+      setCarts(prev => {
+        const next = prev.filter(c => !selectedIds.includes(c.id));
+        writeAbandonedCache(next);
+        return next;
+      });
       if (selectedCartId && selectedIds.includes(selectedCartId)) {
         setSelectedCartId(null);
       }
@@ -365,9 +436,14 @@ export function useAbandonedCartsData() {
       });
       if (!res.ok) throw new Error('Clear failed');
       if (anonymousOnly) {
-        setCarts(prev => prev.filter(c => Boolean(c.customerName || c.customerPhone || c.customerEmail)));
+        setCarts(prev => {
+          const next = prev.filter(c => Boolean(c.customerName || c.customerPhone || c.customerEmail));
+          writeAbandonedCache(next);
+          return next;
+        });
       } else {
         setCarts([]);
+        writeAbandonedCache([]);
       }
       setSelectedIds([]);
       setSelectedCartId(null);
@@ -379,8 +455,43 @@ export function useAbandonedCartsData() {
     }
   };
 
+  const handleConvertToOrder = async (id: string) => {
+    setConverting(id);
+    try {
+      const res = await fetch(`/api/admin/abandoned-carts/${id}`, { method: 'POST' });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        order?: { id: string; order_number?: string };
+        skippedItems?: string[];
+      };
+      if (!res.ok || !data.order) {
+        throw new Error(data.error || 'Failed to convert cart to order');
+      }
+      const orderId = data.order.id;
+      const nowIso = new Date().toISOString();
+      setCarts(prev => {
+        const next = prev.map(c =>
+          c.id === id ? { ...c, orderPlaced: true, orderId, recoveredAt: nowIso } : c
+        );
+        writeAbandonedCache(next);
+        return next;
+      });
+      const orderNo = data.order.order_number ? `#${data.order.order_number}` : '';
+      const skipped =
+        data.skippedItems && data.skippedItems.length > 0
+          ? ` (skipped out-of-stock: ${data.skippedItems.join(', ')})`
+          : '';
+      toast.success(`Order ${orderNo} created from cart${skipped}`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to convert cart to order');
+    } finally {
+      setConverting(null);
+    }
+  };
+
   return {
     carts,
+    settings,
     loading,
     error,
     refetch: fetchCarts,
@@ -407,9 +518,11 @@ export function useAbandonedCartsData() {
     setSelectedCartId,
     selectedCart,
     deleting,
+    converting,
     copiedId,
     fetchCarts,
     handleDelete,
+    handleConvertToOrder,
     filteredCarts,
     paginatedCarts,
     totalPages,

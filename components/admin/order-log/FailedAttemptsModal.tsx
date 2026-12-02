@@ -3,14 +3,28 @@
 import React, { useState } from 'react';
 import { Modal } from '@/components/common/Modal';
 import { FailedOrderAttempt, StoreSettings, CartItem } from '@/lib/types';
-import { formatPrice } from '@/lib/utils/whatsapp';
-import { AlertCircle, CheckCircle2, Copy, Check, MessageSquare, ExternalLink } from '@/components/common/Icons';
+import { formatPrice, buildWhatsAppURL, buildAbandonedCartEmailURL } from '@/lib/utils/whatsapp';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  Check,
+  MessageSquare,
+  Mail,
+  ExternalLink,
+  Trash2,
+  ShoppingBag,
+} from '@/components/common/Icons';
+import { toast } from 'sonner';
 
 interface FailedAttemptsModalProps {
   open: boolean;
   onClose: () => void;
   failedAttempts: FailedOrderAttempt[];
   settings: StoreSettings;
+  onAttemptRemoved?: (id: string) => void;
+  onClearedAll?: () => void;
+  onOrderConverted?: (attemptId: string) => void;
 }
 
 export function FailedAttemptsModal({
@@ -18,13 +32,92 @@ export function FailedAttemptsModal({
   onClose,
   failedAttempts,
   settings,
+  onAttemptRemoved,
+  onClearedAll,
+  onOrderConverted,
 }: FailedAttemptsModalProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [clearingAll, setClearingAll] = useState(false);
 
   const handleCopyPhone = (id: string, phone: string) => {
     navigator.clipboard.writeText(phone);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleCopyEmail = (id: string, email: string) => {
+    navigator.clipboard.writeText(email);
+    setCopiedEmailId(id);
+    setTimeout(() => setCopiedEmailId(null), 2000);
+  };
+
+  const handleDismiss = async (id: string) => {
+    setDeletingId(id);
+    try {
+      const res = await fetch('/api/admin/failed-attempts', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error('Failed to remove attempt');
+      onAttemptRemoved?.(id);
+      toast.success('Failed checkout attempt removed');
+    } catch {
+      toast.error('Could not remove failed checkout attempt');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleClearAll = async () => {
+    setClearingAll(true);
+    try {
+      const res = await fetch('/api/admin/failed-attempts', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearAll: true }),
+      });
+      if (!res.ok) throw new Error('Failed to clear all attempts');
+      onClearedAll?.();
+      toast.success('All failed checkout attempts cleared');
+    } catch {
+      toast.error('Could not clear failed checkout attempts');
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
+  const handleConvert = async (id: string) => {
+    setConvertingId(id);
+    try {
+      const res = await fetch('/api/admin/failed-attempts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'convert', id }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        order?: { order_number?: string };
+        skippedItems?: string[];
+      };
+      if (!res.ok) {
+        throw new Error(json.error || 'Could not convert to order');
+      }
+      const orderNo = json.order?.order_number ? `#${json.order.order_number}` : '';
+      const skippedNote =
+        json.skippedItems && json.skippedItems.length > 0
+          ? ` (skipped out-of-stock: ${json.skippedItems.join(', ')})`
+          : '';
+      toast.success(`Order ${orderNo} created${skippedNote}`);
+      onOrderConverted?.(id);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Could not convert to order');
+    } finally {
+      setConvertingId(null);
+    }
   };
 
   const getItemDetails = (item: CartItem) => {
@@ -39,10 +132,6 @@ export function FailedAttemptsModal({
   };
 
   const getWhatsAppRecoveryUrl = (attempt: FailedOrderAttempt) => {
-    let phone = (attempt.customer_phone || '').replace(/[^0-9]/g, '');
-    if (phone.startsWith('03')) {
-      phone = '92' + phone.slice(1);
-    }
     const storeName = settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store';
     const customerName = attempt.customer_name || 'there';
     const itemsList = (attempt.cart_items || [])
@@ -55,7 +144,7 @@ export function FailedAttemptsModal({
 
     const message = `Hello ${customerName}! 👋\nWe noticed your recent order for *${itemsList}* (${totalFormatted}) on *${storeName}* was interrupted at checkout.\n\nWe have your cart saved and ready. Would you like us to confirm and dispatch your order for you?`;
 
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    return buildWhatsAppURL(attempt.customer_phone || '', message);
   };
 
   return (
@@ -63,18 +152,31 @@ export function FailedAttemptsModal({
       open={open}
       onClose={onClose}
       title={
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center">
-            <AlertCircle className="w-4 h-4" />
+        <div className="flex items-center justify-between gap-3 w-full pr-6">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center shrink-0">
+              <AlertCircle className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">
+                Failed Checkout Attempts
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Customers who encountered an issue during checkout. Convert, recover on WhatsApp, or dismiss.
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">
-              Failed Checkout Attempts
-            </h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Customers who encountered an issue during checkout. Reach out to recover the sale.
-            </p>
-          </div>
+          {failedAttempts.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              disabled={clearingAll}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{clearingAll ? 'Clearing...' : 'Clear All'}</span>
+            </button>
+          )}
         </div>
       }
       size="lg"
@@ -105,7 +207,7 @@ export function FailedAttemptsModal({
 
             const shippingAddr = (attempt.shipping_address as Record<string, string>) || {};
             const city = shippingAddr.city || '';
-            const address = shippingAddr.address || '';
+            const address = shippingAddr.address || shippingAddr.address1 || '';
 
             return (
               <div
@@ -170,38 +272,102 @@ export function FailedAttemptsModal({
                 )}
 
                 {/* Action buttons */}
-                <div className="flex items-center justify-end gap-2 pt-1 border-t border-gray-100 dark:border-gray-800/80">
-                  {attempt.customer_phone && (
-                    <button
-                      onClick={() => handleCopyPhone(attempt.id, attempt.customer_phone!)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-                    >
-                      {copiedId === attempt.id ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy Phone</span>
-                        </>
-                      )}
-                    </button>
-                  )}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800/80">
+                  <button
+                    type="button"
+                    onClick={() => handleDismiss(attempt.id)}
+                    disabled={deletingId === attempt.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 dark:border-rose-900/40 bg-rose-50/70 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50 cursor-pointer"
+                    title="Dismiss and remove this failed attempt"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{deletingId === attempt.id ? 'Removing...' : 'Dismiss'}</span>
+                  </button>
 
-                  {attempt.customer_phone && (
-                    <a
-                      href={getWhatsAppRecoveryUrl(attempt)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#25D366] hover:bg-[#20ba59] text-white shadow-xs transition-colors"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                      <span>Recover via WhatsApp</span>
-                      <ExternalLink className="w-3 h-3 opacity-80" />
-                    </a>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 ml-auto">
+                    {attempt.customer_phone && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyPhone(attempt.id, attempt.customer_phone!)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      >
+                        {copiedId === attempt.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Phone</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {attempt.customer_email && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyEmail(attempt.id, attempt.customer_email!)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      >
+                        {copiedEmailId === attempt.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Email Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Email</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {attempt.customer_phone && (attempt.cart_items?.length || 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleConvert(attempt.id)}
+                        disabled={convertingId === attempt.id}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#008060] hover:bg-[#006e52] text-white shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        title="Create an order using only the in-stock items from this cart"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>{convertingId === attempt.id ? 'Creating...' : 'Create Order'}</span>
+                      </button>
+                    )}
+
+                    {attempt.customer_phone && (
+                      <a
+                        href={getWhatsAppRecoveryUrl(attempt)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#25D366] hover:bg-[#20ba59] text-white shadow-xs transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Recover via WhatsApp</span>
+                        <ExternalLink className="w-3 h-3 opacity-80" />
+                      </a>
+                    )}
+                    {attempt.customer_email && (
+                      <a
+                        href={buildAbandonedCartEmailURL(
+                          {
+                            customerName: attempt.customer_name || undefined,
+                            customerEmail: attempt.customer_email,
+                            subtotal: Number(attempt.total ?? 0),
+                            items: attempt.cart_items || [],
+                          },
+                          settings
+                        )}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-colors"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Recover via Email</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             );

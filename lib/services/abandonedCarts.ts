@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { StatusLogItem } from '@/lib/types';
 
 /**
  * Server-only writes/reads use the service-role client.
@@ -27,6 +28,8 @@ export interface AbandonedCart {
   subtotal: number;
   currency: string;
   checkoutUrl?: string;
+  notes?: string;
+  statusLogs?: StatusLogItem[];
   emailSent: boolean;
   emailSentAt?: string;
   orderPlaced: boolean;
@@ -51,6 +54,8 @@ interface AbandonedCartRow {
   subtotal?: string | number | null;
   currency?: string | null;
   checkout_url?: string | null;
+  notes?: string | null;
+  status_logs?: StatusLogItem[] | null;
   email_sent?: boolean | null;
   email_sent_at?: string | null;
   order_placed?: boolean | null;
@@ -76,6 +81,8 @@ function mapCart(row: AbandonedCartRow): AbandonedCart {
     subtotal: parseFloat(String(row.subtotal ?? '0')),
     currency: row.currency ?? 'PKR',
     checkoutUrl: row.checkout_url ?? undefined,
+    notes: row.notes ?? undefined,
+    statusLogs: Array.isArray(row.status_logs) ? row.status_logs : [],
     emailSent: row.email_sent ?? false,
     emailSentAt: row.email_sent_at ?? undefined,
     orderPlaced: row.order_placed ?? false,
@@ -171,6 +178,68 @@ export async function getAllAbandonedCarts(): Promise<AbandonedCart[]> {
     .limit(500);
   if (error) throw error;
   return (data ?? []).map(mapCart);
+}
+
+/** Get single cart by ID */
+export async function getAbandonedCartById(id: string): Promise<AbandonedCart | null> {
+  const { data, error } = await staticSupabase
+    .from('abandoned_carts')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) throw error;
+  return data ? mapCart(data as AbandonedCartRow) : null;
+}
+
+/** Update abandoned cart details, items, notes, status, or timeline logs (admin) */
+export async function updateAbandonedCartAdmin(
+  id: string,
+  updates: {
+    customerName?: string | null;
+    customerPhone?: string | null;
+    customerEmail?: string | null;
+    customerAddress?: string | null;
+    customerCity?: string | null;
+    customerApartment?: string | null;
+    customerPostalCode?: string | null;
+    items?: unknown[];
+    subtotal?: number;
+    notes?: string | null;
+    statusLogs?: StatusLogItem[];
+    orderPlaced?: boolean;
+    orderId?: string | null;
+    recoveredAt?: string | null;
+  }
+): Promise<AbandonedCart> {
+  const payload: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (updates.customerName !== undefined) payload.customer_name = updates.customerName || null;
+  if (updates.customerPhone !== undefined) payload.customer_phone = updates.customerPhone || null;
+  if (updates.customerEmail !== undefined) payload.customer_email = updates.customerEmail || null;
+  if (updates.customerAddress !== undefined) payload.customer_address = updates.customerAddress || null;
+  if (updates.customerCity !== undefined) payload.customer_city = updates.customerCity || null;
+  if (updates.customerApartment !== undefined) payload.customer_apartment = updates.customerApartment || null;
+  if (updates.customerPostalCode !== undefined) payload.customer_postal_code = updates.customerPostalCode || null;
+  if (updates.items !== undefined) payload.items = updates.items;
+  if (updates.subtotal !== undefined) payload.subtotal = updates.subtotal;
+  if (updates.notes !== undefined) payload.notes = updates.notes || null;
+  if (updates.statusLogs !== undefined) payload.status_logs = updates.statusLogs;
+  if (updates.orderPlaced !== undefined) payload.order_placed = updates.orderPlaced;
+  if (updates.orderId !== undefined) payload.order_id = updates.orderId;
+  if (updates.recoveredAt !== undefined) payload.recovered_at = updates.recoveredAt;
+
+  const { data, error } = await staticSupabase
+    .from('abandoned_carts')
+    .update(payload)
+    .eq('id', id)
+    .select('*')
+    .single();
+
+  if (error) throw error;
+  return mapCart(data as AbandonedCartRow);
 }
 
 /** Get single cart by session */

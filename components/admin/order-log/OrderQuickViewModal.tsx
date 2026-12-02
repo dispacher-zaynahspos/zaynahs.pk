@@ -83,6 +83,45 @@ export function OrderQuickViewModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, prevOrder, nextOrder, handlePrev, handleNext]);
 
+  const getItemImage = (item: CartItem): string | undefined => {
+    const v = getItemVariant(item);
+    if (v.imageUrl) return v.imageUrl;
+    const rawItem = item as unknown as Record<string, unknown>;
+    if (typeof rawItem.imageUrl === 'string' && rawItem.imageUrl) return rawItem.imageUrl;
+    if (typeof rawItem.image_url === 'string' && rawItem.image_url) return rawItem.image_url;
+    if (typeof rawItem.image === 'string' && rawItem.image) return rawItem.image;
+    const imgs = item.product?.images;
+    if (imgs && imgs.length > 0) {
+      const first = imgs[0];
+      return typeof first === 'string' ? first : first.url;
+    }
+    const rawProd = item.product as unknown as Record<string, unknown> | undefined;
+    if (typeof rawProd?.image_url === 'string' && rawProd.image_url) return rawProd.image_url;
+    if (typeof rawProd?.image === 'string' && rawProd.image) return rawProd.image;
+    if (typeof rawProd?.thumbnail === 'string' && rawProd.thumbnail) return rawProd.thumbnail;
+    return undefined;
+  };
+
+  // Preload previous + next 2 orders' product thumbnails so Next/Prev navigation is instant (0ms)
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || currentIndex < 0) return;
+    const neighbors = [
+      ordersList[currentIndex - 1],
+      ordersList[currentIndex + 1],
+      ordersList[currentIndex + 2],
+    ].filter((o): o is Order => Boolean(o));
+
+    neighbors.forEach((neighbor) => {
+      (neighbor.items || []).forEach((item) => {
+        const url = getItemImage(item);
+        if (url) {
+          const img = new window.Image();
+          img.src = url;
+        }
+      });
+    });
+  }, [open, currentIndex, ordersList]);
+
   // Touch swipe navigation for mobile (Left swipe = Next order, Right swipe = Prev order)
   const touchStartXRef = React.useRef<number | null>(null);
   const touchStartYRef = React.useRef<number | null>(null);
@@ -186,41 +225,21 @@ export function OrderQuickViewModal({
     router.push(`/admin/orders/detail?id=${order.id}`);
   };
 
-  const getItemImage = (item: CartItem): string | undefined => {
-    const v = getItemVariant(item);
-    if (v.imageUrl) return v.imageUrl;
-    const rawItem = item as unknown as Record<string, unknown>;
-    if (typeof rawItem.imageUrl === 'string' && rawItem.imageUrl) return rawItem.imageUrl;
-    if (typeof rawItem.image_url === 'string' && rawItem.image_url) return rawItem.image_url;
-    if (typeof rawItem.image === 'string' && rawItem.image) return rawItem.image;
-    const imgs = item.product?.images;
-    if (imgs && imgs.length > 0) {
-      const first = imgs[0];
-      return typeof first === 'string' ? first : first.url;
-    }
-    const rawProd = item.product as unknown as Record<string, unknown> | undefined;
-    if (typeof rawProd?.image_url === 'string' && rawProd.image_url) return rawProd.image_url;
-    if (typeof rawProd?.image === 'string' && rawProd.image) return rawProd.image;
-    if (typeof rawProd?.thumbnail === 'string' && rawProd.thumbnail) return rawProd.thumbnail;
-    return undefined;
-  };
-
   const totalQuantity = (order.items || []).reduce((acc, i) => acc + (i.quantity || 1), 0);
 
-  // Formatted date and time in Asia/Karachi (PKT)
-  const orderDateFormatted = order ? new Date(order.created_at).toLocaleDateString('en-US', {
+  const orderDateFormatted = new Date(order.created_at).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     timeZone: 'Asia/Karachi',
-  }) : '';
+  });
 
-  const orderTimeFormatted = order ? new Date(order.created_at).toLocaleTimeString('en-US', {
+  const orderTimeFormatted = new Date(order.created_at).toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
     timeZone: 'Asia/Karachi',
-  }) : '';
+  });
 
   return (
     <>
@@ -229,13 +248,13 @@ export function OrderQuickViewModal({
       onClose={onClose}
       variant="center"
       size="md"
-      className="p-0 overflow-hidden flex flex-col w-[94vw] sm:w-full max-w-2xl !h-auto max-h-[calc(100dvh-3rem)] sm:max-h-[670px] my-auto rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800"
+      className="p-0 overflow-hidden flex flex-col w-[94vw] sm:w-full max-w-2xl h-[min(86dvh,640px)] max-h-[calc(100dvh-2rem)] my-auto rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800"
       fitHeight={true}
       showClose={false}
       ariaLabel={`Quick view for order ${order.order_number}`}
     >
-      {/* Modal Top Header - Locked & Anchored (Never jumps or overlaps) */}
-      <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] shrink-0 z-20">
+      {/* Modal Top Header - Locked & Anchored (Never jumps or changes height) */}
+      <div className="px-3.5 sm:px-5 py-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] shrink-0 z-20 min-h-[64px] flex flex-col justify-center">
         <div className="flex items-center justify-between gap-2.5">
           {/* Left: Package Icon + Order Number & Status Badges */}
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -243,7 +262,7 @@ export function OrderQuickViewModal({
               <Package className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
                 <span className="font-extrabold text-gray-900 dark:text-white text-sm sm:text-base leading-none shrink-0">
                   {order.order_number}
                 </span>

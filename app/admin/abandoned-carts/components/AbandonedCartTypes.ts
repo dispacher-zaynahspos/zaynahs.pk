@@ -1,5 +1,10 @@
+import { StatusLogItem } from '@/lib/types';
+
 export interface AbandonedCartItem {
+  id?: string;
+  product_id?: string;
   product?: {
+    id?: string;
     name?: string;
     price?: number;
     images?: Array<{ url?: string }>;
@@ -10,8 +15,8 @@ export interface AbandonedCartItem {
   price?: number;
   unit_price?: number;
   total?: number;
-  selected_variant?: { color?: string; size?: string; material?: string } | null;
-  selectedVariant?: { color?: string; size?: string; material?: string } | null;
+  selected_variant?: { color?: string; size?: string; material?: string; custom_value?: string; sku?: string; image_url?: string } | null;
+  selectedVariant?: { color?: string; size?: string; material?: string; custom_value?: string; sku?: string; image_url?: string } | null;
   [key: string]: unknown;
 }
 
@@ -28,6 +33,9 @@ export interface AbandonedCart {
   items: AbandonedCartItem[];
   subtotal: number;
   currency: string;
+  checkoutUrl?: string;
+  notes?: string;
+  statusLogs?: StatusLogItem[];
   emailSent: boolean;
   emailSentAt?: string;
   orderPlaced: boolean;

@@ -28,10 +28,17 @@ export interface CustomerFilter {
 
 interface UseOrderLogStateProps {
   initialOrders: Order[];
+  initialTotalRows?: number;
+  initialDateFilter?: string;
   settings: StoreSettings;
 }
 
-export function useOrderLogState({ initialOrders, settings }: UseOrderLogStateProps) {
+export function useOrderLogState({
+  initialOrders,
+  initialTotalRows,
+  initialDateFilter = 'today',
+  settings,
+}: UseOrderLogStateProps) {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -55,7 +62,7 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
   // Search & Filters inputs (initialized with deterministic defaults matching SSR)
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [dateFilter, setDateFilter] = useState<string>('today');
+  const [dateFilter, setDateFilter] = useState<string>(initialDateFilter);
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerFilter | null>(null);
@@ -64,7 +71,7 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(50);
-  const [totalRows, setTotalRows] = useState(0);
+  const [totalRows, setTotalRows] = useState(initialTotalRows ?? initialOrders.length);
 
   const isFirstFetch = useRef(true);
 
@@ -375,6 +382,17 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
     rowsPerPage,
   ]);
 
+  // Seed SSR orders into cache on mount so initial render skips redundant refetch/skeleton
+  useEffect(() => {
+    if (initialOrders.length > 0 || (initialTotalRows ?? 0) === 0) {
+      const ssrKey = buildOrdersCacheKey(initialDateFilter, undefined, undefined, 1, 50, 'all', 'all');
+      if (!getCachedOrders(ssrKey)) {
+        setCachedOrders(ssrKey, initialOrders, initialTotalRows ?? initialOrders.length);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Fetch orders from Supabase with date constraints + tab/status filtering + pagination
   const fetchOrdersByDate = async (
     filter: string,
@@ -383,18 +401,23 @@ export function useOrderLogState({ initialOrders, settings }: UseOrderLogStatePr
     page = 1,
     rpp = 50,
     tab = activeTab,
-    stFilter = statusFilter
+    stFilter = statusFilter,
+    forceSilent = false
   ) => {
-    // ── Cache hit: show immediately, skip DB ──────────────────────────────
+    // ── SWR Cache hit: show immediately (0ms), silently refresh if stale ──
     const cacheKey = buildOrdersCacheKey(filter, startDate, endDate, page, rpp, tab, stFilter);
     const cached = getCachedOrders(cacheKey);
     if (cached) {
       setOrders(cached.orders as Order[]);
       setTotalRows(cached.count);
-      return; // No loading state needed — instant
+      setIsRefreshing(false);
+      if (!cached.isStale) return;
+      forceSilent = true;
     }
 
-    setIsRefreshing(true);
+    if (!forceSilent) {
+      setIsRefreshing(true);
+    }
     try {
       const supabase = createClient();
       const from = (page - 1) * rpp;

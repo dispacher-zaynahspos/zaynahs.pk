@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { ShoppingCart, RefreshCw, Trash2, Search } from '@/components/common/Icons';
 import { 
@@ -15,6 +16,7 @@ export default function AbandonedCartsPage() {
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
 
   const {
+    settings,
     loading,
     error,
     refetch,
@@ -40,9 +42,11 @@ export default function AbandonedCartsPage() {
     setSelectedCartId,
     selectedCart,
     deleting,
+    converting,
     copiedId,
     fetchCarts,
     handleDelete,
+    handleConvertToOrder,
     filteredCarts,
     paginatedCarts,
     totalPages,
@@ -83,6 +87,12 @@ export default function AbandonedCartsPage() {
         </div>
 
         <div className="flex items-center gap-2 ml-auto">
+          <Link
+            href="/admin/orders"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition-all shadow-xs"
+          >
+            <span>Orders Log</span>
+          </Link>
           <button
             type="button"
             onClick={() => handleClearAll(true)}
@@ -95,7 +105,7 @@ export default function AbandonedCartsPage() {
           </button>
           <button
             type="button"
-            onClick={fetchCarts}
+            onClick={() => fetchCarts(false)}
             disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition-all disabled:opacity-50 shadow-xs cursor-pointer"
           >
@@ -230,6 +240,7 @@ export default function AbandonedCartsPage() {
         selectedIds={selectedIds}
         onToggleSelect={toggleSelectCart}
         onToggleSelectAll={toggleSelectAll}
+        settings={settings}
       />
 
       {/* Detail Drawer (Matches OrderQuickViewModal aesthetics) */}
@@ -240,11 +251,14 @@ export default function AbandonedCartsPage() {
         filteredCarts={filteredCarts}
         copiedId={copiedId}
         deleting={deleting}
+        converting={converting}
         handleCopyDetails={handleCopyDetails}
         handlePrevCart={handlePrevCart}
         handleNextCart={handleNextCart}
         handleDelete={handleDelete}
+        handleConvertToOrder={handleConvertToOrder}
         getStatusBadgeStyles={getStatusBadgeStyles}
+        settings={settings}
       />
     </div>
   );

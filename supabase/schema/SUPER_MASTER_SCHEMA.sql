@@ -2101,6 +2101,8 @@ CREATE TABLE IF NOT EXISTS abandoned_carts (
   subtotal NUMERIC(10,2) DEFAULT 0,
   currency TEXT DEFAULT 'PKR',
   checkout_url TEXT,
+  notes TEXT DEFAULT NULL,
+  status_logs JSONB DEFAULT '[]'::jsonb,
   email_sent BOOLEAN DEFAULT false,
   email_sent_at TIMESTAMPTZ,
   order_placed BOOLEAN DEFAULT false,

@@ -1,13 +1,18 @@
 import React from 'react';
 import OrderLog from '@/components/admin/OrderLog';
-import { getOrders, getFailedOrderAttempts } from '@/lib/services/orders';
+import { getOrdersForLog, getFailedOrderAttempts } from '@/lib/services/orders';
 import { getSettings } from '@/lib/services/settings';
 
 export const revalidate = 0; // Dynamic server rendering
 
-export default async function AdminOrdersPage() {
-  const [orders, settings, failedAttempts] = await Promise.all([
-    getOrders(),
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ timeRange?: string }>;
+}) {
+  const sp = await searchParams;
+  const [{ orders, totalCount, timeRange }, settings, failedAttempts] = await Promise.all([
+    getOrdersForLog({ timeRange: sp?.timeRange, limit: 50 }),
     getSettings(),
     getFailedOrderAttempts(),
   ]);
@@ -16,6 +21,8 @@ export default async function AdminOrdersPage() {
     <React.Suspense fallback={null}>
       <OrderLog
         initialOrders={orders}
+        initialTotalRows={totalCount}
+        initialDateFilter={timeRange}
         settings={settings}
         initialFailedAttempts={failedAttempts}
       />

@@ -82,7 +82,7 @@ export function OrderCustomerCard({
       <div className="px-4 py-3.5 flex items-center justify-between border-b border-gray-200 dark:border-gray-800">
         <div className="text-[13.5px] font-bold text-gray-900 dark:text-white">Customer</div>
         {!isEditingCustomer ? (
-          <button 
+          <button
             onClick={() => setIsEditingCustomer(true)}
             className="w-7 h-7 rounded flex items-center justify-center text-gray-500 hover:bg-[#f1f1f1] dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors"
             title="Edit Customer"
@@ -96,14 +96,14 @@ export function OrderCustomerCard({
           </div>
         )}
       </div>
-      
+
       <div className="p-4">
         {isEditingCustomer ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Name</label>
-                <input 
+                <input
                   type="text"
                   value={editCustomerName}
                   onChange={e => setEditCustomerName(e.target.value)}
@@ -112,7 +112,7 @@ export function OrderCustomerCard({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Phone</label>
-                <input 
+                <input
                   type="text"
                   value={editCustomerPhone}
                   onChange={e => setEditCustomerPhone(e.target.value)}
@@ -122,7 +122,7 @@ export function OrderCustomerCard({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Address</label>
-              <input 
+              <input
                 type="text"
                 value={editAddress}
                 onChange={e => setEditAddress(e.target.value)}
@@ -131,7 +131,7 @@ export function OrderCustomerCard({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Apt/Suite</label>
-              <input 
+              <input
                 type="text"
                 value={editApt}
                 onChange={e => setEditApt(e.target.value)}
@@ -141,7 +141,7 @@ export function OrderCustomerCard({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">City</label>
-                <input 
+                <input
                   type="text"
                   value={editCity}
                   onChange={e => setEditCity(e.target.value)}
@@ -150,7 +150,7 @@ export function OrderCustomerCard({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Postal Code</label>
-                <input 
+                <input
                   type="text"
                   value={editPostal}
                   onChange={e => setEditPostal(e.target.value)}
@@ -160,7 +160,7 @@ export function OrderCustomerCard({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Contact / Email</label>
-              <input 
+              <input
                 type="text"
                 value={editContact}
                 onChange={e => setEditContact(e.target.value)}
@@ -169,7 +169,7 @@ export function OrderCustomerCard({
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-gray-500 uppercase mb-1 tracking-wide">Payment Method</label>
-              <input 
+              <input
                 type="text"
                 value={editPayment}
                 onChange={e => setEditPayment(e.target.value)}
@@ -204,7 +204,7 @@ export function OrderCustomerCard({
                 </button>
               </div>
             </div>
-            
+
             <div>
               <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">Contact information</div>
               {order.customer_phone ? (
@@ -218,7 +218,7 @@ export function OrderCustomerCard({
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 text-[12px] font-semibold transition-colors border border-gray-200 dark:border-gray-700 active:scale-95"
                       title="Call customer"
                     >
-                      <svg className="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                      <svg className="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
                       <span>Call</span>
                     </a>
                     <a
@@ -228,7 +228,7 @@ export function OrderCustomerCard({
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-[12px] font-semibold transition-colors border border-emerald-200 dark:border-emerald-900/50 active:scale-95"
                       title={`Message via WhatsApp regarding ${order.order_number}`}
                     >
-                      <svg className="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+                      <svg className="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" /></svg>
                       <span>WhatsApp</span>
                     </a>
                   </div>
@@ -252,7 +252,7 @@ export function OrderCustomerCard({
             <div>
               <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">Shipping address</div>
               <div className="text-gray-900 dark:text-white leading-relaxed">
-                {order.customer_name || 'Guest Customer'}<br/>
+                {order.customer_name || 'Guest Customer'}<br />
                 {(() => {
                   const notesText = order.notes || '';
                   const lines = notesText.split('\n');
@@ -265,19 +265,19 @@ export function OrderCustomerCard({
                     if (l.startsWith('postal:')) postal = line.substring('postal:'.length).trim();
                     if (l.startsWith('coordinates:')) coords = line.substring('coordinates:'.length).trim();
                   });
-                  
+
                   const addrParts = [];
                   if (addr) addrParts.push(addr);
                   if (apt) addrParts.push(apt);
-                  
+
                   const cityParts = [];
                   if (city) cityParts.push(city);
                   if (postal) cityParts.push(postal);
-                  
+
                   return (
                     <>
-                      {addrParts.length > 0 && <>{addrParts.join(', ')}<br/></>}
-                      {cityParts.length > 0 && <>{cityParts.join(' ')}<br/></>}
+                      {addrParts.length > 0 && <>{addrParts.join(', ')}<br /></>}
+                      {cityParts.length > 0 && <>{cityParts.join(' ')}<br /></>}
                       {coords && (
                         <div className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 min-w-0">
                           GPS Location: <span className="font-mono bg-gray-50 dark:bg-gray-800 px-1 py-0.5 rounded border border-gray-100 dark:border-gray-700 break-all [overflow-wrap:anywhere] inline-block">{coords}</span>
@@ -285,7 +285,7 @@ export function OrderCustomerCard({
                       )}
                       {!addr && !city && <span className="text-gray-500 italic">No address provided</span>}
                       {(coords || addr || city) && (
-                        <a 
+                        <a
                           href={coords ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coords)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${addr} ${city}`)}`}
                           target="_blank"
                           rel="noreferrer"

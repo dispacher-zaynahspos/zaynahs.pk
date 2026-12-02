@@ -2,22 +2,30 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { StoreSettings } from '@/lib/types';
+import { StoreSettings, CartItem } from '@/lib/types';
 import { isFeatureEnabled } from '@/lib/features/premium';
 import { useCartStore } from '@/lib/store/cartStore';
 import { CART_SESSION_KEY } from '@/lib/store/storageKeys';
 import { generateWhatsAppMessage, buildWhatsAppURL, formatPrice } from '@/lib/utils/whatsapp';
-import { createOrder } from '@/lib/services/orders';
 import { trackEvent } from '@/lib/trackEvent';
 import { toast } from 'sonner';
 import { validateCouponCode } from '@/lib/services/coupons';
 import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { getClientSiteUrl } from '@/lib/site-url';
 import { resolveShippingZone, resolveZoneShippingCost } from '@/lib/utils/shipping-zones';
-import { useAbandonedCartTracker } from '@/lib/hooks/useAbandonedCartTracker';
 import { useCartTimer } from './hooks/useCartTimer';
 import { useCartMethods } from './hooks/useCartMethods';
 import { useCheckoutFormState } from './hooks/useCheckoutFormState';
+
+interface ClientStockIssue {
+  productId: string;
+  variantId: string | null;
+  productName: string;
+  size: string | null;
+  requested: number;
+  available: number;
+  reason: 'unavailable' | 'out_of_stock' | 'low_stock';
+}
 
 export type CartView = 'cart' | 'checkout' | 'success';
 
@@ -64,9 +72,37 @@ export function useCartContainerState(
     }
   }, [view]);
 
-  // Auto-clamp any legacy cart items where quantity exceeds current stock
+  // Live DB stock sync on mount and when entering checkout (catches sold-out items before submit)
+  const applyStockIssuesToCart = (cartItems: CartItem[], issues: ClientStockIssue[]) => {
+    const removedNames: string[] = [];
+    const adjustedNames: string[] = [];
+
+    for (const issue of issues) {
+      const matching = cartItems.filter((it) => {
+        if (it.product?.id !== issue.productId) return false;
+        if (issue.variantId) {
+          return it.selected_variant?.id === issue.variantId;
+        }
+        return true;
+      });
+      const label = issue.size ? `${issue.productName} (${issue.size})` : issue.productName;
+      for (const it of matching) {
+        if (issue.available <= 0) {
+          removeItem(it.id);
+          removedNames.push(label);
+        } else if (it.quantity > issue.available) {
+          updateQuantity(it.id, issue.available);
+          adjustedNames.push(`${label} (only ${issue.available} left)`);
+        }
+      }
+    }
+
+    return { removedNames, adjustedNames };
+  };
+
   useEffect(() => {
-    items.forEach(it => {
+    // Immediate localStorage clamp
+    items.forEach((it) => {
       const stock = it.selected_variant ? it.selected_variant.stock : it.product.stock;
       const isExempt = Boolean(it.product.is_service || it.product.is_preorder);
       if (!isExempt && typeof stock === 'number') {
@@ -77,7 +113,32 @@ export function useCartContainerState(
         }
       }
     });
-  }, []); // Run on mount
+
+    if (items.length === 0 || (view !== 'cart' && view !== 'checkout')) return;
+
+    let cancelled = false;
+    fetch('/api/cart/validate-stock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; stockIssues?: ClientStockIssue[] } | null) => {
+        if (cancelled || !data || !Array.isArray(data.stockIssues) || data.stockIssues.length === 0) return;
+        const { removedNames, adjustedNames } = applyStockIssuesToCart(items, data.stockIssues);
+        if (removedNames.length > 0) {
+          toast.warning(`Removed sold-out item: ${removedNames.join(', ')}`);
+        } else if (adjustedNames.length > 0) {
+          toast.info(`Updated quantity for: ${adjustedNames.join(', ')}`);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const setView = (newView: CartView) => {
     setLocalView(newView);
@@ -195,6 +256,11 @@ export function useCartContainerState(
     // Double-submit guard: ignore re-entry while an order is already in flight
     if (loading) return;
 
+    if (items.length === 0) {
+      toast.error('Your cart is empty.');
+      return;
+    }
+
     // Strict client-side stock validation
     for (const it of items) {
       const stock = it.selected_variant ? it.selected_variant.stock : it.product.stock;
@@ -213,8 +279,9 @@ export function useCartContainerState(
       }
     }
 
-    if (!firstName.trim() || !lastName.trim()) {
-      toast.error('Please enter your full name');
+    const fullName = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
+    if (!fullName) {
+      toast.error('Please enter your name');
       return;
     }
     if (!address.trim()) {
@@ -225,11 +292,14 @@ export function useCartContainerState(
       toast.error('Please enter your city');
       return;
     }
-    if (!phone.trim()) {
+
+    // Smart phone fallback: if top Contact field holds a valid PK phone and bottom phone is blank, reuse it
+    const effectivePhone = phone.trim() || (isValidPkMobile(emailOrPhone.trim()) ? emailOrPhone.trim() : '');
+    if (!effectivePhone) {
       toast.error('Please enter your phone number');
       return;
     }
-    if (!isValidPkMobile(phone)) {
+    if (!isValidPkMobile(effectivePhone)) {
       toast.error('Enter a valid Pakistani mobile number (e.g. 0300 1234567)');
       return;
     }
@@ -240,13 +310,15 @@ export function useCartContainerState(
 
     try {
       setLoading(true);
+      setSubmitError(null);
 
+      const normalizedPhone = normalizePkPhone(effectivePhone);
       const formattedAddress = [
         `Address: ${address.trim()}`,
         apartment.trim() ? `Apt/Suite: ${apartment.trim()}` : '',
         `City: ${city.trim()}`,
         postalCode.trim() ? `Postal: ${postalCode.trim()}` : '',
-        `Phone: ${normalizePkPhone(phone)}`,
+        `Phone: ${normalizedPhone}`,
         emailOrPhone.trim() ? `Contact: ${emailOrPhone.trim()}` : '',
         notes.trim() ? `Notes: ${notes.trim()}` : '',
         coordinates.trim() ? `Coordinates: ${coordinates.trim()}` : '',
@@ -261,33 +333,70 @@ export function useCartContainerState(
         .filter(Boolean)
         .join('\n');
 
-      const order = await createOrder({
-        customerName: `${firstName.trim()} ${lastName.trim()}`,
-        customerPhone: normalizePkPhone(phone),
-        customerEmail: emailOrPhone.includes('@') ? emailOrPhone.trim() : undefined,
-        items,
-        subtotal,
-        total: finalTotal,
-        notes: formattedAddress,
-        shippingCost: shippingCost,
-        discountAmount: discountAmount,
-        shippingMethodName: shippingMethodLabel,
-        shippingAddress: {
-          name: `${firstName.trim()} ${lastName.trim()}`,
-          phone: normalizePkPhone(phone),
-          email: emailOrPhone.includes('@') ? emailOrPhone.trim() : undefined,
-          address1: address.trim(),
-          address2: apartment.trim() || undefined,
-          city: city.trim(),
-          postalCode: postalCode.trim() || undefined,
-          country: 'Pakistan',
-          paymentMethod: selectedPayment?.name ?? 'Cash on delivery',
-        },
-        idempotencyKey: idempotencyKeyRef.current || undefined,
-        honeypot: honeypot || undefined,
-        renderedAt: checkoutRenderedAtRef.current || undefined,
+      const checkoutRes = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: fullName,
+          customerPhone: normalizedPhone,
+          customerEmail: emailOrPhone.includes('@') ? emailOrPhone.trim() : undefined,
+          items,
+          subtotal,
+          total: finalTotal,
+          notes: formattedAddress,
+          shippingCost,
+          discountAmount,
+          shippingMethodName: shippingMethodLabel,
+          shippingAddress: {
+            name: fullName,
+            phone: normalizedPhone,
+            email: emailOrPhone.includes('@') ? emailOrPhone.trim() : undefined,
+            address1: address.trim(),
+            address2: apartment.trim() || undefined,
+            city: city.trim(),
+            postalCode: postalCode.trim() || undefined,
+            country: 'Pakistan',
+            paymentMethod: selectedPayment?.name ?? 'Cash on delivery',
+          },
+          idempotencyKey: idempotencyKeyRef.current || undefined,
+          honeypot: honeypot || undefined,
+          renderedAt: checkoutRenderedAtRef.current || undefined,
+        }),
       });
 
+      const checkoutJson = (await checkoutRes.json().catch(() => ({}))) as {
+        success?: boolean;
+        order?: { id: string; order_number: string; access_token?: string | null };
+        error?: string;
+        code?: string;
+        stockIssues?: ClientStockIssue[];
+      };
+
+      if (checkoutRes.status === 409 && checkoutJson.code === 'INSUFFICIENT_STOCK' && Array.isArray(checkoutJson.stockIssues)) {
+        const { removedNames, adjustedNames } = applyStockIssuesToCart(items, checkoutJson.stockIssues);
+        idempotencyKeyRef.current =
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : Math.random().toString(36).substring(2);
+
+        const parts: string[] = [];
+        if (removedNames.length > 0) parts.push(`Sold out & removed: ${removedNames.join(', ')}`);
+        if (adjustedNames.length > 0) parts.push(`Adjusted quantity: ${adjustedNames.join(', ')}`);
+        const stockMsg =
+          parts.length > 0
+            ? `${parts.join('. ')}. Tap Confirm Order again to place your remaining items.`
+            : checkoutJson.error || 'Some items in your cart are out of stock.';
+
+        setSubmitError({ message: stockMsg });
+        toast.warning(stockMsg, { duration: 6000 });
+        return;
+      }
+
+      if (!checkoutRes.ok || !checkoutJson.order) {
+        throw new Error(checkoutJson.error || 'Could not submit your order.');
+      }
+
+      const order = checkoutJson.order;
       const orderTrackUrl = order.access_token
         ? `${getClientSiteUrl()}/order/${order.access_token}`
         : undefined;
@@ -303,7 +412,7 @@ export function useCartContainerState(
             apartment: apartment.trim(),
             city: city.trim(),
             postalCode: postalCode.trim(),
-            phone: phone.trim(),
+            phone: normalizedPhone,
           })
         );
       } else {
@@ -315,8 +424,8 @@ export function useCartContainerState(
         baseMsg,
         '',
         '*Shipping Details:*',
-        `• Name: ${firstName.trim()} ${lastName.trim()}`,
-        `• Phone: ${phone.trim()}`,
+        `• Name: ${fullName}`,
+        `• Phone: ${normalizedPhone}`,
         `• Address: ${address.trim()}`,
         apartment.trim() ? `• Apt/Suite: ${apartment.trim()}` : '',
         `• City: ${city.trim()}`,
@@ -355,8 +464,8 @@ export function useCartContainerState(
         createdAt: new Date().toISOString(),
         total: finalTotal,
         items: [...items],
-        customerName: `${firstName.trim()} ${lastName.trim()}`,
-        phone: phone.trim(),
+        customerName: fullName,
+        phone: normalizedPhone,
         address: address.trim(),
         apartment: apartment.trim(),
         city: city.trim(),
@@ -387,7 +496,7 @@ export function useCartContainerState(
       clearCart();
       router.replace('/cart?step=success');
 
-      // WhatsApp Redirect (safe from popup blockers via window.location.assign)
+      // WhatsApp Redirect (fast 150ms transition)
       if (settings.enable_whatsapp_redirect !== false) {
         toast.success('Order placed! Redirecting to WhatsApp...');
         setTimeout(() => {
@@ -396,25 +505,22 @@ export function useCartContainerState(
           } catch {
             window.location.href = whatsappUrl;
           }
-        }, 450);
+        }, 150);
       } else {
         toast.success('Order placed successfully! Thank you.');
       }
     } catch (err: unknown) {
       console.error('[checkout] Order submit error:', err);
-      const errMsg = (err as Error)?.message || '';
-      if (errMsg.includes('Failed to find Server Action') || errMsg.includes('Server Action')) {
-        toast.error('Storefront updated. Reloading page...');
-        setTimeout(() => window.location.reload(), 800);
-        return;
-      }
+      const errMsg = (err as Error)?.message || 'Could not submit your order automatically. Your cart is saved.';
+      const fullNameFallback = [firstName.trim(), lastName.trim()].filter(Boolean).join(' ');
+      const phoneFallback = phone.trim() || emailOrPhone.trim();
 
       const storeBrandName = settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store';
       const fallbackMsg = [
         `*Order Fallback — ${storeBrandName}*`,
         '',
-        `• Customer: ${firstName.trim()} ${lastName.trim()}`,
-        `• Phone: ${phone.trim()}`,
+        `• Customer: ${fullNameFallback}`,
+        `• Phone: ${phoneFallback}`,
         `• Address: ${address.trim()}${apartment.trim() ? `, ${apartment.trim()}` : ''}, ${city.trim()}`,
         `• Items:`,
         ...items.map(
@@ -431,11 +537,11 @@ export function useCartContainerState(
       );
 
       setSubmitError({
-        message: 'Could not submit your order automatically. Your cart is saved.',
+        message: errMsg,
         whatsappFallbackUrl,
       });
 
-      toast.error('Failed to submit order. Please try again or tap "Send on WhatsApp".');
+      toast.error(errMsg);
     } finally {
       setLoading(false);
     }

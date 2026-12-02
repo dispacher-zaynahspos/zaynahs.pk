@@ -177,9 +177,9 @@ export default function CartCheckoutView({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Last Name<span className="text-red-500 ml-0.5">*</span></label>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5">Last Name<span className="text-gray-500 ml-1 font-normal normal-case text-[9px]">(Optional)</span></label>
                   <input
-                    type="text" required placeholder="Hassan" autoComplete="family-name"
+                    type="text" placeholder="Hassan" autoComplete="family-name"
                     value={lastName} onChange={e => setLastName(e.target.value)}
                     className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-[#0f0f1b]/50 px-4 py-3 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:border-[#e94560] focus:bg-white dark:focus:bg-[#16162a] focus:outline-none transition-all"
                   />
@@ -373,10 +373,10 @@ export default function CartCheckoutView({
                   <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                   <div>
                     <p className="text-sm font-bold text-red-900 dark:text-red-200">
-                      We could not submit your order.
+                      Order Needs Attention
                     </p>
                     <p className="text-xs text-red-700 dark:text-red-300 mt-0.5">
-                      Your cart is saved. You can try again or send your order directly on WhatsApp.
+                      {submitError.message}
                     </p>
                   </div>
                 </div>
