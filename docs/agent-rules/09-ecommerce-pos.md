@@ -76,4 +76,20 @@ Applies universally across all current stores (TotVogue, Zaynahs, MiniMahal, Lit
 3. **Customer History & Public Tracking Defense**:
    - Customer profile order lists (`getCustomerOrders()`, `getOrdersByCustomerId()`), lifetime customer spend (`getAdminCustomers()`), social proof ticker (`getRecentBuyersPublic()`), and guest order tracking (`trackOrder()`) must strictly exclude trashed and cancelled/refunded orders so public trackers and customer metrics are never corrupted.
 
+## RULE E4 — Meta Sync Strict Opt-In & Zero Webhook Loop Guard (PERMANENT)
+> **Post-mortem (2026-11-21 / 2026-12-02):** MiniMahal had `store_settings.meta_sync_enabled = false` and blank `META_CATALOG_ID` / `META_ACCESS_TOKEN`, yet logged **225,046 errors** (`Meta Catalog ID or Access Token is missing`) in 2.5 days and exhausted Vercel Hobby Fluid CPU (6h 37m, pausing the account for 30 days). Audit also found spurious Meta error logs on disabled clone stores (`jeanzone`, `zaynahs`, `aze-collection`).
+
+1. **Settings Gate FIRST (Before Env Checks, Queries, API Calls, or DB Writes):**
+   - Every Meta sync entrypoint (`syncProductToMeta`, `bulkSyncProductsToMeta`, `syncProductIdToMeta`, `bulkSyncProductIdsToMeta`, `triggerMetaFeedUpload`, `/api/meta-sync/bulk`, `/api/meta-sync/delete`) MUST check `process.env.DISABLE_META_SYNC === 'true'` and `settings.meta_sync_enabled === true` **BEFORE** checking `META_CATALOG_ID` / `META_ACCESS_TOKEN`, querying products, calling Graph API, or writing to `meta_sync_log` / `products`.
+   - When `meta_sync_enabled` is `false` in DB settings, missing Meta credentials MUST NEVER write `meta_sync_status = 'error'` to `products` or insert `'error'` rows into `meta_sync_log`.
+   - When admin updates `store_settings`, `invalidateMetaSettingsCache()` clears the short in-memory cache immediately.
+
+2. **ZERO External Sync / DB Writes Inside `/api/revalidate` Webhooks:**
+   - `/api/revalidate` is fired by PostgreSQL triggers on table mutations (`products`, `product_variants`, etc.).
+   - Calling `syncProductToMeta` (or writing `meta_sync_status`, `meta_sync_error`, `updated_at` back to `products`) inside `/api/revalidate` creates an infinite self-triggering loop (`UPDATE products → DB trigger → /api/revalidate → UPDATE products → DB trigger → ...`) and is strictly **BANNED**.
+   - Real-time Meta sync runs exclusively on explicit admin actions (`lib/services/products/actions.ts`, `trash.ts`, `/api/meta-sync/*`), never from DB webhooks.
+
+3. **Deep-Compare Loop Guard on Meta Status Columns:**
+   - As defense-in-depth, `/api/revalidate` ignores `products` `UPDATE` payloads where only `META_ONLY_COLUMNS` (`meta_sync_status`, `meta_sync_error`, `meta_last_synced_at`, `updated_at`) changed, using `JSON.stringify` deep comparison for objects/arrays (never reference `!==`, which fails on `tags` / JSON columns).
+
 

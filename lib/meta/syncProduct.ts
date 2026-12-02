@@ -38,11 +38,20 @@ async function getCategoryMap(): Promise<Record<string, string>> {
   return map;
 }
 
+// Keep settings cache short (60s) and explicit invalidation on admin save so toggling
+// `meta_sync_enabled` off stops syncs immediately.
+const SETTINGS_CACHE_TTL_MS = 60 * 1000;
+
 let _settingsCache: Awaited<ReturnType<typeof getSettings>> | null = null;
 let _settingsCachedAt = 0;
 
+export function invalidateMetaSettingsCache(): void {
+  _settingsCache = null;
+  _settingsCachedAt = 0;
+}
+
 async function getCachedSettings() {
-  if (_settingsCache && Date.now() - _settingsCachedAt < CACHE_TTL_MS) {
+  if (_settingsCache && Date.now() - _settingsCachedAt < SETTINGS_CACHE_TTL_MS) {
     return _settingsCache;
   }
   _settingsCache = await getSettings();
@@ -564,6 +573,10 @@ export async function syncProductIdToMeta(
   skipGhostCleanup = true
 ): Promise<void> {
   try {
+    if (process.env.DISABLE_META_SYNC === 'true') return;
+    const settings = await getCachedSettings();
+    if (!settings.meta_sync_enabled) return;
+
     const { getProductById } = await import('@/lib/services/products/queries');
     const product = await getProductById(productId);
     if (!product) {
@@ -590,6 +603,10 @@ export async function bulkSyncProductIdsToMeta(
 ): Promise<void> {
   if (!productIds || productIds.length === 0) return;
   try {
+    if (process.env.DISABLE_META_SYNC === 'true') return;
+    const settings = await getCachedSettings();
+    if (!settings.meta_sync_enabled) return;
+
     const { supabaseAdmin } = await import('@/lib/supabase/admin');
     const { mapProduct } = await import('@/lib/services/products/mappers/dbToProductMapper');
 
@@ -617,6 +634,15 @@ export async function bulkSyncProductIdsToMeta(
  */
 export async function triggerMetaFeedUpload(): Promise<{ success: boolean; uploadId?: string; error?: string }> {
   try {
+    if (process.env.DISABLE_META_SYNC === 'true') {
+      return { success: false, error: 'Meta sync is temporarily disabled via env variable.' };
+    }
+
+    const settings = await getCachedSettings();
+    if (!settings.meta_sync_enabled) {
+      return { success: false, error: 'Meta Catalog Sync is disabled in store settings.' };
+    }
+
     const catalogId = process.env.META_CATALOG_ID;
     const accessToken = process.env.META_ACCESS_TOKEN;
     const apiVersion = process.env.META_GRAPH_API_VERSION || 'v21.0';
@@ -636,7 +662,6 @@ export async function triggerMetaFeedUpload(): Promise<{ success: boolean; uploa
       return { success: false, error: 'No product feed found on Meta Catalog.' };
     }
 
-    const settings = await getCachedSettings();
     const siteUrl = settings?.store_url?.replace(/\/+$/, '') || 'https://www.totvogue.pk';
     const feedUrl = `${siteUrl}/api/meta/catalog.xml`;
 

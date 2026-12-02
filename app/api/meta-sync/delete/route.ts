@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { syncProductToMeta } from '@/lib/meta/syncProduct';
+import { getSettings } from '@/lib/services/settings';
 import { getProductById } from '@/lib/services/products';
 
 /**
@@ -13,6 +14,12 @@ export async function POST(req: NextRequest) {
     // Authenticate admin (session + admin-email allow-list — single source of truth)
     const denied = await requireAdmin(req);
     if (denied) return denied;
+
+    // RULE E4: Strict opt-in guard — exit cleanly when Meta sync is disabled
+    const settings = await getSettings();
+    if (!settings.meta_sync_enabled || process.env.DISABLE_META_SYNC === 'true') {
+      return NextResponse.json({ success: true, skipped: true, reason: 'Meta Catalog Sync is disabled' });
+    }
 
     const supabase = await createClient();
 

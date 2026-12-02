@@ -9,6 +9,7 @@ import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { AI_SETTINGS_ID } from '@/lib/config/singleton-ids';
 import { encryptSecret, encryptSecretObject } from '@/lib/utils/secret-crypto';
 import { SETTINGS_ID, mapSettings } from './mappers';
+import { invalidateMetaSettingsCache } from '@/lib/meta/syncProduct';
 
 export const updateSettings = async (settings: Partial<StoreSettings>): Promise<StoreSettings> => {
   try {
@@ -429,6 +430,8 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
       .single();
 
     if (error) throw error;
+
+    invalidateMetaSettingsCache();
 
     // Direct sync to ai_settings table to ensure both tables are permanently in sync
     const aiFields: Record<string, unknown> = {};

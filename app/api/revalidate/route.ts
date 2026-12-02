@@ -12,7 +12,9 @@ import {
   revalidateAfterResponse,
 } from '@/lib/revalidate';
 import { getProductById } from '@/lib/services/products';
-import { syncProductToMeta, syncProductIdToMeta } from '@/lib/meta/syncProduct';
+// RULE E4: NEVER import or call Meta sync from /api/revalidate webhooks.
+// Writing meta_sync_status back to `products` inside a `products` DB trigger handler
+// creates an infinite webhook loop.
 
 /**
  * POST endpoint for Supabase database update webhooks.

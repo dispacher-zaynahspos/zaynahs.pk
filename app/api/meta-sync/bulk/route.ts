@@ -1,4 +1,5 @@
 import { bulkSyncProductsToMeta, triggerMetaFeedUpload } from '@/lib/meta/syncProduct';
+import { getSettings } from '@/lib/services/settings';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { isAdminUser } from '@/lib/auth/admin';
@@ -145,6 +146,16 @@ export async function POST(req: NextRequest) {
 
     if (!isAuthorized && !hasValidSecret) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // RULE E4: Strict opt-in guard — never run queries, API calls, or DB error logs when Meta sync is disabled
+    const settings = await getSettings();
+    if (!settings.meta_sync_enabled || process.env.DISABLE_META_SYNC === 'true') {
+      return NextResponse.json({
+        success: true,
+        totalSynced: 0,
+        message: 'Meta Catalog Sync is disabled in store settings.',
+      });
     }
 
     const body = await req.json().catch(() => ({}));
