@@ -93,26 +93,43 @@ export default function OrderLog({
         settings={settings}
       />
 
-      {/* Customer Filter Active Banner */}
-      {o.selectedCustomer && (
-        <div className="flex items-center justify-between gap-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-xl px-4 py-2.5 text-xs text-blue-900 dark:text-blue-200 animate-fade-in shadow-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
-            <span className="truncate">
-              Showing orders for customer: <strong className="font-bold text-blue-950 dark:text-white">{o.selectedCustomer.name || o.selectedCustomer.phone}</strong>
-              {o.selectedCustomer.phone && (
-                <span className="ml-1 text-[11.5px] text-blue-600 dark:text-blue-400 font-mono">({o.selectedCustomer.phone})</span>
-              )}
-              <span className="ml-2 text-gray-500 dark:text-gray-400 font-normal">
-                ({o.totalRows} {o.totalRows === 1 ? 'order' : 'orders'})
+      {/* Active Filter Banner (Stays visible & highlighted across back-navigation until explicitly cleared) */}
+      {o.hasActiveFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-xl px-3.5 py-2 text-xs text-blue-900 dark:text-blue-200 shadow-xs">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0" />
+            <span className="font-bold text-blue-800 dark:text-blue-300">Active Filters:</span>
+            {o.selectedCustomer && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
+                Customer: {o.selectedCustomer.name || o.selectedCustomer.phone}
               </span>
-            </span>
+            )}
+            {o.dateFilter && o.dateFilter !== 'today' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
+                Date: {o.dateFilter === 'last7' ? 'Last 7 Days' : o.dateFilter === 'last30' ? 'Last 30 Days' : o.dateFilter === 'custom' && o.customStartDate && o.customEndDate ? `${o.customStartDate} → ${o.customEndDate}` : o.dateFilter}
+              </span>
+            )}
+            {o.activeTab !== 'all' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 capitalize">
+                Tab: {o.activeTab}
+              </span>
+            )}
+            {o.statusFilter !== 'all' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 capitalize">
+                Status: {o.statusFilter.replace(/_/g, ' ')}
+              </span>
+            )}
+            {o.searchQuery.trim() && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
+                Search: &ldquo;{o.searchQuery.trim()}&rdquo;
+              </span>
+            )}
           </div>
           <button
             type="button"
-            onClick={o.clearCustomerFilter}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white dark:bg-blue-900/80 text-blue-700 dark:text-blue-200 hover:bg-blue-100 dark:hover:bg-blue-800 text-xs font-bold transition-all shadow-xs cursor-pointer border border-blue-200 dark:border-blue-800"
-            title="Clear customer filter and return to all orders"
+            onClick={o.clearAllFilters}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            title="Clear all active filters"
           >
             <span>✕ Clear filter</span>
           </button>
@@ -248,9 +265,12 @@ export default function OrderLog({
           <div className="flex items-center gap-1 sm:gap-1.5 py-1 shrink-0">
             <button
               onClick={() => o.setIsSearchExpanded(!o.isSearchExpanded)}
-              className={`table-ctrl-btn w-8 h-8 rounded-md border flex items-center justify-center transition-all ${o.isSearchExpanded
-                  ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
-                  : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
+              className={`table-ctrl-btn w-8 h-8 rounded-md border flex items-center justify-center transition-all ${
+                o.searchQuery.trim()
+                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400'
+                  : o.isSearchExpanded
+                    ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
+                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
                 }`}
               title="Search"
             >
@@ -258,13 +278,19 @@ export default function OrderLog({
             </button>
             <button
               onClick={() => o.setIsFiltersExpanded(!o.isFiltersExpanded)}
-              className={`table-ctrl-btn w-8 h-8 rounded-md border flex items-center justify-center transition-all ${o.isFiltersExpanded
-                  ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
-                  : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
+              className={`table-ctrl-btn relative w-8 h-8 rounded-md border flex items-center justify-center transition-all ${
+                o.statusFilter !== 'all' || (o.dateFilter && o.dateFilter !== 'today')
+                  ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-300 dark:border-blue-700 text-blue-600 dark:text-blue-400'
+                  : o.isFiltersExpanded
+                    ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white'
+                    : 'bg-white dark:bg-transparent border-gray-200 dark:border-gray-800 text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white'
                 }`}
               title="Filters"
             >
               <SlidersHorizontal className="h-4 w-4" />
+              {(o.statusFilter !== 'all' || (o.dateFilter && o.dateFilter !== 'today')) && (
+                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-blue-600" />
+              )}
             </button>
 
             <Link

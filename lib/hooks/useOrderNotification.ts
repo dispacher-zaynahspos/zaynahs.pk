@@ -3,46 +3,22 @@
 import { useEffect, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { playOrderChime } from '@/lib/utils/orderChime';
+import {
+  claimOrderNotification,
+  ensureAudioUnlocked,
+  isRealNewOrderPayload,
+  OrderRealtimeCandidate,
+  playOrderChime,
+  verifyRealOrderExists,
+} from '@/lib/utils/orderChime';
 
 export function useOrderNotification() {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
   const playedOrderIds = useRef<Set<string>>(new Set());
   const channelRef = useRef<RealtimeChannel | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
-
-    const audio = new Audio('/mp3/ChingChang.mp3');
-    audio.volume = 1.0;
-    audio.preload = 'auto';
-    audioRef.current = audio;
-
-    let unlocked = false;
-    const unlockAudio = () => {
-      if (unlocked) return;
-      unlocked = true;
-      try {
-        const ACtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new ACtor();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        gain.gain.value = 0;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.001);
-        audioCtxRef.current = ctx;
-      } catch {
-        audio.play().then(() => { audio.pause(); audio.currentTime = 0; }).catch(() => {});
-      }
-      document.removeEventListener('click', unlockAudio);
-      document.removeEventListener('touchstart', unlockAudio);
-    };
-
-    document.addEventListener('click', unlockAudio, { once: true });
-    document.addEventListener('touchstart', unlockAudio, { once: true });
+    ensureAudioUnlocked();
 
     if (typeof window !== 'undefined' && 'Notification' in window) {
       if (Notification.permission === 'default') {
@@ -53,10 +29,16 @@ export function useOrderNotification() {
     let mounted = true;
 
     const init = async () => {
-      // Pehle existing order IDs fetch karo, tab subscribe karo
+      // Seed the latest 200 order IDs before subscribing so existing orders never chime on reconnect
       try {
-        const { data } = await supabase.from('orders').select('id').limit(200);
-        if (data && mounted) data.forEach((row) => playedOrderIds.current.add(row.id));
+        const { data } = await supabase
+          .from('orders')
+          .select('id')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (data && mounted) {
+          data.forEach((row) => playedOrderIds.current.add(row.id));
+        }
       } catch {}
 
       if (!mounted) return;
@@ -67,10 +49,20 @@ export function useOrderNotification() {
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: 'orders' },
           async (payload) => {
-            const orderId = payload.new?.id as string | undefined;
-            const orderNumber = payload.new?.order_number as string | undefined;
+            const candidate = (payload.new || null) as OrderRealtimeCandidate | null;
+            const orderId = candidate?.id || undefined;
+            const orderNumber = candidate?.order_number || undefined;
+
             if (!orderId || playedOrderIds.current.has(orderId)) return;
+            if (!isRealNewOrderPayload(candidate)) return;
+
+            // Claim cross-tab & cross-hook before async check to prevent duplicate rings
+            if (!claimOrderNotification(orderId)) return;
             playedOrderIds.current.add(orderId);
+
+            // Confirm the order still exists in DB (filters ephemeral test / rolled-back rows)
+            const stillExists = await verifyRealOrderExists(supabase, orderId);
+            if (!mounted || !stillExists) return;
 
             playOrderChime();
 
@@ -91,8 +83,11 @@ export function useOrderNotification() {
                 };
                 if ('serviceWorker' in navigator) {
                   const reg = await navigator.serviceWorker.ready;
-                  try { await reg.showNotification(title, opts); }
-                  catch { new Notification(title, opts); }
+                  try {
+                    await reg.showNotification(title, opts);
+                  } catch {
+                    new Notification(title, opts);
+                  }
                 } else {
                   new Notification(title, opts);
                 }
@@ -109,19 +104,9 @@ export function useOrderNotification() {
 
     return () => {
       mounted = false;
-      document.removeEventListener('click', unlockAudio);
-      document.removeEventListener('touchstart', unlockAudio);
       if (channelRef.current) {
         supabase.removeChannel(channelRef.current);
         channelRef.current = null;
-      }
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close();
-        audioCtxRef.current = null;
       }
     };
   }, []);

@@ -3,25 +3,41 @@
 /**
  * Order Notification Chime SSOT (RULE SSOT1)
  *
- * Reliable dual-layer order ring system:
- * 1. Plays `/mp3/ChingChang.mp3` with volume 1.0.
- * 2. If autoplay policy or network blocks the MP3, immediately falls back to
- *    Web Audio API synthesized dual-tone harmonic chime (D5 587.33Hz -> A5 880Hz).
- * 3. Pre-unlocks audio context on first user tap/click anywhere on document.
+ * Reliable, deduplicated order ring system:
+ * 1. Validates payload is a genuine, freshly-created, non-test, non-trashed order.
+ * 2. Deduplicates across hooks (`useOrderNotification` + `useOrderLogState`) and
+ *    multiple open Admin tabs via memory Set + `localStorage`.
+ * 3. Plays `/mp3/ChingChang.mp3` with volume 1.0 (synthesized Web Audio fallback).
  */
+
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 let unlockedAudioCtx: AudioContext | null = null;
 let listenerAttached = false;
+const chimedOrderIds = new Set<string>();
+const LS_KEY = 'admin_chimed_order_ids_v1';
+const MAX_CHIME_AGE_MS = 2 * 60 * 1000; // Ignore events older than 2 minutes (reconnect/replay guard)
 
-function ensureAudioUnlocked() {
+export interface OrderRealtimeCandidate {
+  id?: string | null;
+  order_number?: string | null;
+  customer_name?: string | null;
+  status?: string | null;
+  deleted_at?: string | null;
+  created_at?: string | null;
+}
+
+export function ensureAudioUnlocked() {
   if (typeof window === 'undefined' || listenerAttached) return;
   listenerAttached = true;
 
   const unlock = () => {
     try {
-      const ACtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ACtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (ACtor && (!unlockedAudioCtx || unlockedAudioCtx.state === 'suspended')) {
-        unlockedAudioCtx = new ACtor();
+        unlockedAudioCtx = unlockedAudioCtx || new ACtor();
         if (unlockedAudioCtx.state === 'suspended') {
           unlockedAudioCtx.resume().catch(() => {});
         }
@@ -39,7 +55,9 @@ function ensureAudioUnlocked() {
 
 function playSynthesizedChime() {
   try {
-    const ACtor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ACtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!ACtor) return;
     const ctx = unlockedAudioCtx || new ACtor();
     if (ctx.state === 'suspended') {
@@ -70,6 +88,84 @@ function playSynthesizedChime() {
     osc2.stop(t + 0.7);
   } catch (err) {
     console.warn('[orderChime] Web Audio synthesis failed:', err);
+  }
+}
+
+export function isRealNewOrderPayload(row: OrderRealtimeCandidate | null | undefined): boolean {
+  if (!row || !row.id) return false;
+  const orderNumber = String(row.order_number || '').trim();
+  if (!orderNumber) return false;
+
+  // Exclude trashed/deleted orders
+  const status = String(row.status || '').toLowerCase().trim();
+  if (row.deleted_at || status === 'trash' || status === 'deleted') return false;
+
+  // Exclude synthetic verification/test orders (e.g. TOTV-TEST-0283, "Network Test")
+  const upperOrderNumber = orderNumber.toUpperCase();
+  if (upperOrderNumber.includes('-TEST-') || upperOrderNumber.startsWith('TEST-')) {
+    return false;
+  }
+  const customerName = String(row.customer_name || '').toLowerCase().trim();
+  if (customerName === 'network test' || customerName === 'test customer') {
+    return false;
+  }
+
+  // Only alert on genuinely fresh orders (blocks WebSocket reconnect replays / DB restores)
+  if (!row.created_at) return false;
+  const createdMs = new Date(row.created_at).getTime();
+  if (Number.isNaN(createdMs)) return false;
+  if (Math.abs(Date.now() - createdMs) > MAX_CHIME_AGE_MS) {
+    return false;
+  }
+
+  return true;
+}
+
+export function claimOrderNotification(orderId: string): boolean {
+  if (!orderId) return false;
+  if (chimedOrderIds.has(orderId)) return false;
+  chimedOrderIds.add(orderId);
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      const parsed: Record<string, number> = raw ? JSON.parse(raw) : {};
+      if (parsed[orderId]) {
+        return false;
+      }
+      const now = Date.now();
+      const cleaned: Record<string, number> = { [orderId]: now };
+      Object.entries(parsed).forEach(([k, ts]) => {
+        if (typeof ts === 'number' && now - ts < 10 * 60 * 1000 && Object.keys(cleaned).length < 100) {
+          cleaned[k] = ts;
+        }
+      });
+      localStorage.setItem(LS_KEY, JSON.stringify(cleaned));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }
+
+  return true;
+}
+
+export async function verifyRealOrderExists(
+  supabase: SupabaseClient,
+  orderId: string
+): Promise<boolean> {
+  // Brief settle window so transient verification/test inserts or rolled-back writes vanish first
+  await new Promise((r) => setTimeout(r, 450));
+  try {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('id, order_number, customer_name, status, deleted_at, created_at')
+      .eq('id', orderId)
+      .maybeSingle();
+
+    if (error || !data) return false;
+    return isRealNewOrderPayload(data as OrderRealtimeCandidate);
+  } catch {
+    return false;
   }
 }
 

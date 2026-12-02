@@ -175,6 +175,7 @@ export function OrderLogTable({
           orders: ordersMap,
           timestamp: Date.now(),
         }));
+        sessionStorage.setItem('admin_orders_return_url', window.location.pathname + window.location.search);
       } catch {
         // ignore
       }
@@ -245,7 +246,7 @@ export function OrderLogTable({
                       {hasTimelineNote(order) ? (
                         <span 
                           title={`Timeline Note: ${getTimelineNoteText(order)}`} 
-                          className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500/10 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400 border border-amber-500/30 shrink-0 self-center transition-transform hover:scale-110 shadow-2xs cursor-help"
+                          className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-500/30 shrink-0 self-center transition-transform hover:scale-110 shadow-2xs cursor-help"
                         >
                           <MessageSquare className="w-2.5 h-2.5 stroke-[2.2]" />
                         </span>
@@ -385,7 +386,7 @@ export function OrderLogTable({
                   {order.order_number}
                 </span>
                 {hasTimelineNote(order) && (
-                  <span title={getTimelineNoteText(order)} className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                  <span title={getTimelineNoteText(order)} className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-500/30 shrink-0">
                     <MessageSquare className="w-2.5 h-2.5 stroke-[2.2]" />
                   </span>
                 )}

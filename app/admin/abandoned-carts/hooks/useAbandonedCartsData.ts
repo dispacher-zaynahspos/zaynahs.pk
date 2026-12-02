@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
@@ -9,6 +9,7 @@ import { StoreSettings } from '@/lib/types';
 import { AbandonedCart } from '../components';
 
 const ABANDONED_CACHE_KEY = 'admin_abandoned_carts_cache_v1';
+const ABANDONED_FILTERS_KEY = 'admin_abandoned_carts_filters_v1';
 const ABANDONED_CACHE_TTL_MS = 3 * 60 * 1000;
 
 function readAbandonedCache(): AbandonedCart[] | null {
@@ -54,6 +55,90 @@ export function useAbandonedCartsData() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [filtersReady, setFiltersReady] = useState(false);
+  const skipNextPageResetRef = useRef(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const validStatus = ['all', 'recoverable', 'anonymous', 'recovered', 'pending', 'emailed'];
+    const validDate = ['today', 'yesterday', 'last7', 'last30', 'custom', 'all'];
+    const params = new URLSearchParams(window.location.search);
+    const hasParams =
+      params.has('tab') ||
+      params.has('timeRange') ||
+      params.has('search') ||
+      params.has('startDate') ||
+      params.has('endDate') ||
+      params.has('page');
+
+    if (hasParams) {
+      const tab = params.get('tab');
+      if (tab && validStatus.includes(tab)) setStatusFilter(tab);
+      const timeRange = params.get('timeRange');
+      if (timeRange && validDate.includes(timeRange)) setDateFilter(timeRange);
+      const sDate = params.get('startDate');
+      if (sDate) setCustomStartDate(sDate);
+      const eDate = params.get('endDate');
+      if (eDate) setCustomEndDate(eDate);
+      const search = params.get('search');
+      if (search) setSearchQuery(search);
+      const page = params.get('page');
+      if (page && !isNaN(Number(page))) setCurrentPage(Math.max(1, Number(page)));
+    } else {
+      try {
+        const raw = sessionStorage.getItem(ABANDONED_FILTERS_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw) as {
+            statusFilter?: string;
+            dateFilter?: string;
+            customStartDate?: string;
+            customEndDate?: string;
+            searchQuery?: string;
+            currentPage?: number;
+          };
+          if (saved.statusFilter && validStatus.includes(saved.statusFilter)) setStatusFilter(saved.statusFilter);
+          if (saved.dateFilter && validDate.includes(saved.dateFilter)) setDateFilter(saved.dateFilter);
+          if (saved.customStartDate) setCustomStartDate(saved.customStartDate);
+          if (saved.customEndDate) setCustomEndDate(saved.customEndDate);
+          if (saved.searchQuery) setSearchQuery(saved.searchQuery);
+          if (saved.currentPage && typeof saved.currentPage === 'number') setCurrentPage(Math.max(1, saved.currentPage));
+        }
+      } catch {}
+    }
+    setFiltersReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady || typeof window === 'undefined') return;
+    try {
+      sessionStorage.setItem(
+        ABANDONED_FILTERS_KEY,
+        JSON.stringify({
+          statusFilter,
+          dateFilter,
+          customStartDate,
+          customEndDate,
+          searchQuery,
+          currentPage,
+        })
+      );
+    } catch {}
+
+    const params = new URLSearchParams();
+    if (statusFilter && statusFilter !== 'all') params.set('tab', statusFilter);
+    if (dateFilter && dateFilter !== 'last30') params.set('timeRange', dateFilter);
+    if (customStartDate) params.set('startDate', customStartDate);
+    if (customEndDate) params.set('endDate', customEndDate);
+    if (searchQuery.trim()) params.set('search', searchQuery.trim());
+    if (currentPage > 1) params.set('page', String(currentPage));
+
+    const qs = params.toString();
+    const newUrl = window.location.pathname + (qs ? `?${qs}` : '');
+    window.history.replaceState(null, '', newUrl);
+    try {
+      sessionStorage.setItem('admin_abandoned_carts_return_url', newUrl);
+    } catch {}
+  }, [filtersReady, statusFilter, dateFilter, customStartDate, customEndDate, searchQuery, currentPage]);
 
   const fetchCarts = useCallback(async (silent = false) => {
     // Timeout guard so the skeleton can never hang forever on a stalled request.
@@ -185,8 +270,13 @@ export function useAbandonedCartsData() {
   }, [fetchCarts]);
 
   useEffect(() => {
+    if (!filtersReady) return;
+    if (skipNextPageResetRef.current) {
+      skipNextPageResetRef.current = false;
+      return;
+    }
     setCurrentPage(1);
-  }, [searchQuery, dateFilter, statusFilter, customStartDate, customEndDate]);
+  }, [filtersReady, searchQuery, dateFilter, statusFilter, customStartDate, customEndDate]);
 
   const handleDelete = async (id: string) => {
     const confirmed = await confirm({
@@ -489,8 +579,33 @@ export function useAbandonedCartsData() {
     }
   };
 
+  const hasActiveFilter = Boolean(
+    searchQuery.trim() ||
+    statusFilter !== 'all' ||
+    (dateFilter && dateFilter !== 'last30')
+  );
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setDateFilter('last30');
+    setCustomStartDate('');
+    setCustomEndDate('');
+    setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.removeItem(ABANDONED_FILTERS_KEY);
+        sessionStorage.setItem('admin_abandoned_carts_return_url', window.location.pathname);
+      } catch {}
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    toast.success('Filters cleared');
+  };
+
   return {
     carts,
+    hasActiveFilter,
+    clearAllFilters,
     settings,
     loading,
     error,

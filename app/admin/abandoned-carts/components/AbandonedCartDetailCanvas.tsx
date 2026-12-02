@@ -966,12 +966,20 @@ export default function AbandonedCartDetailCanvas({
                   const isEditing = editingCommentId === log.id;
                   return (
                     <div key={log.id} className="flex items-start gap-2.5">
-                      <div className="mt-0.5 h-6 w-6 shrink-0 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-500">
+                      <div className={`mt-0.5 h-6 w-6 shrink-0 rounded-full flex items-center justify-center ${
+                        isComment
+                          ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60'
+                          : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                      }`}>
                         <Clock className="h-3 w-3" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-gray-900 dark:text-white">{log.message}</span>
+                          <span className={`text-xs font-bold ${
+                            isComment
+                              ? 'text-blue-700 dark:text-blue-300'
+                              : 'text-gray-900 dark:text-white'
+                          }`}>{log.message}</span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="text-[10px] text-gray-400 whitespace-nowrap">
                               {safeFormatLogDate(log.created_at)}
@@ -1028,7 +1036,11 @@ export default function AbandonedCartDetailCanvas({
                           </div>
                         ) : (
                           log.notes && (
-                            <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words">
+                            <p className={
+                              isComment
+                                ? 'mt-1 px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200/80 dark:border-blue-800/50 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-pre-wrap break-words'
+                                : 'mt-0.5 text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap break-words'
+                            }>
                               {log.notes}
                             </p>
                           )
@@ -1116,9 +1128,9 @@ export default function AbandonedCartDetailCanvas({
                   </div>
                 </div>
               ) : cart.notes ? (
-                <p className="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words leading-relaxed">
+                <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-xs font-semibold text-blue-700 dark:text-blue-300 whitespace-pre-wrap break-words leading-relaxed">
                   {cart.notes}
-                </p>
+                </div>
               ) : (
                 <p className="text-xs text-gray-500 dark:text-gray-400 italic">No notes</p>
               )}

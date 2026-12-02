@@ -56,15 +56,17 @@ export default function AbandonedCartsPage() {
     stats,
     handleCopyDetails,
     getStatusBadgeStyles,
+    hasActiveFilter,
+    clearAllFilters,
   } = useAbandonedCartsData();
 
   const recoverableCount = filteredCarts.filter(c => Boolean(c.customerPhone || c.customerEmail)).length;
   const anonymousCount = filteredCarts.filter(c => !c.customerPhone && !c.customerEmail).length;
 
   return (
-    <div className={`space-y-6 relative transition-all duration-300 font-sans pb-20 ${isFullWidth ? 'max-w-none px-4' : 'max-w-6xl mx-auto'}`}>
+    <div className={`space-y-6 relative transition-all duration-300 font-sans pb-20 w-full max-w-full overflow-x-clip ${isFullWidth ? 'max-w-none px-4' : 'max-w-6xl mx-auto'}`}>
       {/* Header Row (Matches Orders Log exactly) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 min-w-0">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -86,7 +88,7 @@ export default function AbandonedCartsPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <Link
             href="/admin/orders"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition-all shadow-xs"
@@ -146,6 +148,39 @@ export default function AbandonedCartsPage() {
         </div>
       )}
 
+      {/* Active Filter Banner (persists & highlights across navigation until Clear filter) */}
+      {hasActiveFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 rounded-xl px-3.5 py-2 text-xs text-blue-900 dark:text-blue-200 shadow-xs">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0" />
+            <span className="font-bold text-blue-800 dark:text-blue-300">Active Filters:</span>
+            {dateFilter && dateFilter !== 'last30' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 capitalize">
+                Date: {dateFilter === 'custom' && customStartDate && customEndDate ? `${customStartDate} → ${customEndDate}` : dateFilter}
+              </span>
+            )}
+            {statusFilter !== 'all' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200 capitalize">
+                Tab: {statusFilter}
+              </span>
+            )}
+            {searchQuery.trim() && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-blue-900/60 border border-blue-200 dark:border-blue-800 font-semibold text-blue-800 dark:text-blue-200">
+                Search: &ldquo;{searchQuery.trim()}&rdquo;
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            title="Clear all active filters"
+          >
+            <span>✕ Clear filter</span>
+          </button>
+        </div>
+      )}
+
       {/* Sticky Filter Tabs & Controls Toolbar (Flush with top, matching Orders Log) */}
       <div className="sticky top-0 z-20 -mt-3 sm:-mt-4 pt-3 sm:pt-4 -mx-3 sm:-mx-4 md:-mx-5 px-3 sm:px-4 md:px-5 bg-slate-50 dark:bg-[#0c0c16] pb-2">
         <div className="filter-tabs-row flex items-center gap-2 border border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-[#16162a]/95 backdrop-blur-md rounded-t-xl px-3 py-1 select-none shadow-xs">
@@ -194,7 +229,7 @@ export default function AbandonedCartsPage() {
         </div>
 
         {/* Collapsible Search Input */}
-        {isSearchExpanded && (
+        {(isSearchExpanded || Boolean(searchQuery.trim())) && (
           <div className="p-3 bg-white dark:bg-[#16162a] border-x border-b border-gray-200 dark:border-gray-800 animate-fade-in shadow-xs">
             <AdminSearchInput
               value={searchQuery}

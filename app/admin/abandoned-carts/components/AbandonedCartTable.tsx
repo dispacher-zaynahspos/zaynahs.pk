@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import EmptyState from '@/components/common/EmptyState';
-import { ShoppingCart, Eye, Trash2, Phone, Mail } from '@/components/common/Icons';
+import { ShoppingCart, Eye, Trash2, Phone, Mail, MessageSquare } from '@/components/common/Icons';
 import { timeAgo } from '@/lib/utils/dateFilters';
 import { formatPrice, buildAbandonedCartWhatsAppURL, buildAbandonedCartEmailURL } from '@/lib/utils/whatsapp';
 import { StoreSettings } from '@/lib/types';
@@ -37,7 +37,6 @@ export default function AbandonedCartTable({
   filteredCarts,
   paginatedCarts,
   deleting,
-  selectedCartId,
   setSelectedCartId,
   handleDelete,
   currentPage,
@@ -89,6 +88,7 @@ export default function AbandonedCartTable({
       }
     }
   }, [paginatedCarts]);
+
   if (loading) {
     return (
       <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs p-8 space-y-4">
@@ -121,41 +121,42 @@ export default function AbandonedCartTable({
   if (filteredCarts.length === 0) {
     return (
       <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs">
-        <EmptyState 
+        <EmptyState
           icon={<ShoppingCart className="h-8 w-8 text-gray-400" />}
-          title="No abandoned carts found" 
-          description="Carts will appear here when checkout is started but not completed." 
+          title="No abandoned carts found"
+          description="Carts will appear here when checkout is started but not completed."
         />
       </div>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden transition-colors">
-      <div className="overflow-x-auto overscroll-x-contain overscroll-y-auto touch-pan-y">
-        <table className="w-full md:table-fixed text-left text-sm text-gray-700 dark:text-gray-300">
-          <thead className="hidden md:table-header-group text-[12px] font-semibold text-gray-500 bg-gray-50/50 dark:bg-white/5 border-b border-gray-200 dark:border-gray-800 select-none">
+    <div className="bg-white dark:bg-[#16162a] rounded-b-xl border-x border-b border-gray-200 dark:border-gray-800 shadow-xs overflow-hidden transition-colors w-full max-w-full">
+      {/* Desktop Table — pure percentage table-fixed widths totaling 100% (zero horizontal scroll or edge clipping) */}
+      <div className="hidden md:block w-full overflow-hidden">
+        <table className="w-full table-fixed text-left text-sm text-gray-700 dark:text-gray-300">
+          <thead className="text-[11.5px] font-semibold text-gray-500 bg-gray-50/50 dark:bg-white/5 border-b border-gray-200 dark:border-gray-800 select-none">
             <tr>
-              <th className="py-2.5 px-2 w-9 md:w-10 text-center">
+              <th className="py-2.5 px-2 w-[4%] text-center">
                 <input
                   type="checkbox"
                   aria-label="Select all on this page"
-                  checked={paginatedCarts.length > 0 && paginatedCarts.every(c => selectedIds.includes(c.id))}
+                  checked={paginatedCarts.length > 0 && paginatedCarts.every((c) => selectedIds.includes(c.id))}
                   onChange={onToggleSelectAll}
                   className="rounded border-gray-300 dark:border-gray-700 text-[#008060] focus:ring-[#008060] cursor-pointer"
                 />
               </th>
-              <th className="py-2.5 px-2.5 md:w-[18%]">Cart / Shopper</th>
-              <th className="py-2.5 px-2 md:w-[13%]">Date / Activity</th>
-              <th className="py-2.5 px-2.5 md:w-[16%]">Contact</th>
-              <th className="py-2.5 px-2 md:w-[12%]">Total Value</th>
-              <th className="py-2.5 px-2 md:w-[13%]">Recovery Status</th>
-              <th className="py-2.5 px-2.5 md:w-[18%]">Items</th>
-              <th className="py-2.5 px-2 w-16 md:w-20 text-center">Actions</th>
+              <th className="py-2.5 px-2 w-[17%]">Cart / Shopper</th>
+              <th className="py-2.5 px-1.5 w-[11%] hidden lg:table-cell">Date</th>
+              <th className="py-2.5 px-2 w-[20%]">Contact</th>
+              <th className="py-2.5 px-1.5 w-[11%]">Total</th>
+              <th className="py-2.5 px-1.5 w-[11%]">Status</th>
+              <th className="py-2.5 px-2 w-[15%]">Items</th>
+              <th className="py-2.5 px-2 w-[11%] text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="block md:table-row-group">
-            {paginatedCarts.map(cart => {
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
+            {paginatedCarts.map((cart) => {
               const isSelected = selectedIds.includes(cart.id);
               const itemsCount = cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0);
               const hasPhone = Boolean(cart.customerPhone);
@@ -168,79 +169,62 @@ export default function AbandonedCartTable({
                   key={cart.id}
                   id={`abandoned-cart-row-${cart.id}`}
                   onClick={() => handleOpenCartDetail(cart)}
-                  className={`block md:table-row mb-4 md:mb-0 border md:border-0 rounded-lg md:rounded-none shadow-sm md:shadow-none md:shadow-xs bg-white dark:bg-[#16162a] hover:bg-gray-50/50 dark:hover:bg-white/3 transition-all cursor-pointer align-middle ${
+                  className={`hover:bg-gray-50/60 dark:hover:bg-white/3 transition-colors cursor-pointer align-middle ${
                     isSelected ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
                   }`}
                 >
-                  {/* Checkbox & Mobile Header */}
-                  <td className="block md:table-cell py-2 px-3 md:py-2.5 md:px-2 md:w-10 text-center" onClick={(e) => e.stopPropagation()}>
-                    <div className="md:hidden flex items-center justify-between mb-2">
-                      <div className="inline-flex items-center gap-1.5 leading-none">
-                        <span className="font-bold text-gray-900 dark:text-white">
-                          {cart.customerName ? `Cart: ${cart.customerName}` : `Cart #${cart.sessionId.slice(-6)}`}
-                        </span>
-                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase border ${getStatusBadgeStyles(cart)}`}>
-                          {cart.orderPlaced ? 'Recovered' : hasPhone ? 'Recoverable' : 'Pending'}
-                        </span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => onToggleSelect?.(cart.id)}
-                        className="rounded border-gray-300 dark:border-gray-700 text-[#008060] focus:ring-[#008060] cursor-pointer"
-                      />
-                    </div>
-                    <div className="hidden md:block text-center">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => onToggleSelect?.(cart.id)}
-                        className="rounded border-gray-300 dark:border-gray-700 text-[#008060] focus:ring-[#008060] cursor-pointer"
-                      />
-                    </div>
+                  <td className="py-2.5 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => onToggleSelect?.(cart.id)}
+                      className="rounded border-gray-300 dark:border-gray-700 text-[#008060] focus:ring-[#008060] cursor-pointer"
+                    />
                   </td>
 
-                  {/* Cart / Shopper Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2.5 min-w-0">
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Shopper</span>
-                    <div className="min-w-0">
-                      <p className="font-bold text-gray-900 dark:text-white truncate text-[13px] leading-tight">
+                  <td className="py-2.5 px-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="font-bold text-gray-900 dark:text-white truncate text-[12.5px] leading-tight">
                         {cart.customerName || 'Anonymous Shopper'}
                       </p>
-                      <p className="text-[10.5px] text-gray-400 font-mono truncate mt-0.5">
-                        ID: {cart.sessionId.replace('cs_', '').slice(0, 10)}
-                      </p>
+                      {(cart.notes || (cart.statusLogs || []).some((l) => l.type === 'staff_note')) && (
+                        <span
+                          title={cart.notes || (cart.statusLogs || []).find((l) => l.type === 'staff_note')?.notes || 'Note attached'}
+                          className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-500/30 shrink-0"
+                        >
+                          <MessageSquare className="w-2.5 h-2.5 stroke-[2.2]" />
+                        </span>
+                      )}
                     </div>
+                    <p className="text-[10.5px] text-gray-400 font-mono truncate mt-0.5">
+                      ID: {cart.sessionId.replace('cs_', '').slice(0, 10)}
+                    </p>
                   </td>
 
-                  {/* Date Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2 whitespace-nowrap">
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Last Activity</span>
-                    <div className="text-xs text-gray-700 dark:text-gray-300 leading-tight">
-                      <span>{new Date(cart.lastActivity).toLocaleDateString()}</span>
-                      <span className="text-[10.5px] text-gray-400 dark:text-gray-500 font-medium block mt-0.5">
-                        {timeAgo(cart.lastActivity)}
-                      </span>
+                  <td className="py-2.5 px-1.5 whitespace-nowrap hidden lg:table-cell min-w-0">
+                    <div className="text-[11.5px] text-gray-700 dark:text-gray-300 leading-tight truncate">
+                      {new Date(cart.lastActivity).toLocaleDateString()}
                     </div>
+                    <span className="text-[10px] text-gray-400 font-medium block mt-0.5 truncate">
+                      {timeAgo(cart.lastActivity)}
+                    </span>
                   </td>
 
-                  {/* Contact Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2.5 min-w-0" onClick={(e) => e.stopPropagation()}>
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Contact Info</span>
+                  <td className="py-2.5 px-2 min-w-0" onClick={(e) => e.stopPropagation()}>
                     <div className="min-w-0 space-y-0.5">
                       {cart.customerPhone ? (
                         <a
                           href={whatsappUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline truncate max-w-full"
+                          className="inline-flex items-center gap-1 text-[11.5px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline max-w-full truncate"
                           title="Contact via WhatsApp"
                         >
                           <Phone className="h-3 w-3 stroke-[2.2] shrink-0" />
                           <span className="truncate">{cart.customerPhone}</span>
                         </a>
                       ) : (
-                        <span className="text-xs text-gray-400 italic">No phone</span>
+                        <span className="text-[11px] text-gray-400 italic block truncate">No phone</span>
                       )}
                       {cart.customerEmail && (
                         <a
@@ -254,78 +238,71 @@ export default function AbandonedCartTable({
                     </div>
                   </td>
 
-                  {/* Total Value Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2 whitespace-nowrap">
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Subtotal</span>
-                    <span className="font-bold text-gray-900 dark:text-white text-[13px] leading-tight block">
+                  <td className="py-2.5 px-1.5 whitespace-nowrap min-w-0">
+                    <span className="font-bold text-gray-900 dark:text-white text-[12.5px] leading-tight block truncate">
                       {formatPrice(cart.subtotal)}
                     </span>
-                    <span className="text-[10px] text-gray-400 block font-medium mt-0.5">
+                    <span className="text-[10px] text-gray-400 block font-medium mt-0.5 truncate">
                       {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
                     </span>
                   </td>
 
-                  {/* Status Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2 min-w-0">
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Status</span>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider border truncate max-w-full ${getStatusBadgeStyles(cart)}`}>
+                  <td className="py-2.5 px-1.5 min-w-0">
+                    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border truncate max-w-full ${getStatusBadgeStyles(cart)}`}>
                       {cart.orderPlaced ? 'Recovered' : hasPhone ? 'Recoverable' : 'Anonymous'}
                     </span>
                   </td>
 
-                  {/* Items Column */}
-                  <td className="block md:table-cell py-1 px-3 md:py-2.5 md:px-2.5 min-w-0">
-                    <span className="md:hidden text-xs font-semibold text-gray-400 block mb-0.5">Items</span>
-                    <div className="flex items-center gap-1.5 min-w-0">
+                  <td className="py-2.5 px-2 min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedCartId(cart.id);
                         }}
-                        className="p-1 rounded-md text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0"
-                        title="View Cart Details"
+                        className="p-1 rounded-md text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5 transition-colors shrink-0 cursor-pointer"
+                        title="Quick View Cart"
                       >
                         <Eye className="h-3.5 w-3.5" />
                       </button>
-                      <span className="text-xs text-gray-700 dark:text-gray-300 font-medium truncate min-w-0">
+                      <span className="text-[11.5px] text-gray-700 dark:text-gray-300 font-medium truncate min-w-0">
                         {cart.items[0]?.product?.name || cart.items[0]?.name || 'Item'}
                         {cart.items.length > 1 ? ` +${cart.items.length - 1}` : ''}
                       </span>
                     </div>
                   </td>
 
-                  {/* Actions Column */}
-                  <td className="block md:table-cell py-2 px-3 md:py-2.5 md:px-2 md:w-20 text-center" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end md:justify-center gap-1.5">
+                  <td className="py-2.5 px-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center justify-end gap-1">
                       {hasPhone && (
                         <a
                           href={whatsappUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 transition-colors"
+                          className="w-6 h-6 inline-flex items-center justify-center rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 transition-colors shrink-0"
                           title="Direct WhatsApp Recovery"
                         >
-                          <Phone className="h-3.5 w-3.5" />
+                          <Phone className="h-3 w-3" />
                         </a>
                       )}
                       {hasEmail && (
                         <a
                           href={emailUrl}
-                          className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 transition-colors"
+                          className="w-6 h-6 inline-flex items-center justify-center rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 transition-colors shrink-0"
                           title="Direct Email Recovery"
                         >
-                          <Mail className="h-3.5 w-3.5" />
+                          <Mail className="h-3 w-3" />
                         </a>
                       )}
                       <button
                         type="button"
                         onClick={() => handleDelete(cart.id)}
                         disabled={deleting === cart.id}
-                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all disabled:opacity-50"
+                        className="w-6 h-6 inline-flex items-center justify-center rounded-md text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-all disabled:opacity-50 shrink-0 cursor-pointer"
                         title="Delete cart"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
                   </td>
@@ -336,12 +313,151 @@ export default function AbandonedCartTable({
         </table>
       </div>
 
+      {/* Mobile Native Card List (< md) — Zero horizontal scroll */}
+      <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800/60 w-full">
+        {paginatedCarts.map((cart) => {
+          const isSelected = selectedIds.includes(cart.id);
+          const itemsCount = cart.items.reduce((acc, i) => acc + (i.quantity || 1), 0);
+          const hasPhone = Boolean(cart.customerPhone);
+          const hasEmail = Boolean(cart.customerEmail);
+          const whatsappUrl = hasPhone ? buildAbandonedCartWhatsAppURL(cart, settings) : '';
+          const emailUrl = hasEmail ? buildAbandonedCartEmailURL(cart, settings) : '';
+
+          return (
+            <div
+              key={cart.id}
+              id={`abandoned-cart-row-m-${cart.id}`}
+              onClick={() => handleOpenCartDetail(cart)}
+              className={`p-3.5 space-y-2.5 cursor-pointer active:bg-gray-50/80 dark:active:bg-white/5 transition-colors w-full overflow-hidden ${
+                isSelected ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''
+              }`}
+            >
+              {/* Top row: Shopper + Status + Checkbox */}
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-bold text-[13px] text-gray-900 dark:text-white truncate">
+                      {cart.customerName || 'Anonymous Shopper'}
+                    </span>
+                    {(cart.notes || (cart.statusLogs || []).some((l) => l.type === 'staff_note')) && (
+                      <span
+                        title={cart.notes || (cart.statusLogs || []).find((l) => l.type === 'staff_note')?.notes || 'Note attached'}
+                        className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border border-blue-500/30 shrink-0"
+                      >
+                        <MessageSquare className="w-2.5 h-2.5 stroke-[2.2]" />
+                      </span>
+                    )}
+                    <span className={`shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase border ${getStatusBadgeStyles(cart)}`}>
+                      {cart.orderPlaced ? 'Recovered' : hasPhone ? 'Recoverable' : 'Anonymous'}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-gray-400 font-mono truncate mt-0.5">
+                    ID: {cart.sessionId.replace('cs_', '').slice(0, 10)} · {timeAgo(cart.lastActivity)}
+                  </div>
+                </div>
+                <div onClick={(e) => e.stopPropagation()} className="shrink-0 pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => onToggleSelect?.(cart.id)}
+                    className="rounded border-gray-300 dark:border-gray-700 text-[#008060] h-4 w-4 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Contact Row */}
+              {(hasPhone || hasEmail) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs min-w-0" onClick={(e) => e.stopPropagation()}>
+                  {hasPhone && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                    >
+                      <Phone className="h-3 w-3 shrink-0" />
+                      <span>{cart.customerPhone}</span>
+                    </a>
+                  )}
+                  {hasEmail && (
+                    <a
+                      href={emailUrl}
+                      className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline truncate max-w-full"
+                    >
+                      {cart.customerEmail}
+                    </a>
+                  )}
+                </div>
+              )}
+
+              {/* Bottom row: Item snippet + Subtotal + Quick Actions */}
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-gray-800/60 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedCartId(cart.id);
+                    }}
+                    className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 shrink-0"
+                    title="Quick View Cart"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </button>
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] font-medium text-gray-700 dark:text-gray-300 truncate">
+                      {cart.items[0]?.product?.name || cart.items[0]?.name || 'Item'}
+                      {cart.items.length > 1 ? ` +${cart.items.length - 1}` : ''}
+                    </p>
+                    <p className="text-[11px] font-black text-gray-900 dark:text-white">
+                      {formatPrice(cart.subtotal)} · {itemsCount} {itemsCount === 1 ? 'item' : 'items'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  {hasPhone && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
+                      title="Direct WhatsApp Recovery"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                  {hasEmail && (
+                    <a
+                      href={emailUrl}
+                      className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400"
+                      title="Direct Email Recovery"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(cart.id)}
+                    disabled={deleting === cart.id}
+                    className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 disabled:opacity-50"
+                    title="Delete cart"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {/* Pagination Footer */}
       {totalPages > 1 && (
         <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-white/2 text-xs">
           <button
             type="button"
-            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             disabled={currentPage === 1}
             className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] font-bold text-gray-700 dark:text-gray-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shadow-2xs"
           >
@@ -352,7 +468,7 @@ export default function AbandonedCartTable({
           </span>
           <button
             type="button"
-            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage === totalPages}
             className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#16162a] font-bold text-gray-700 dark:text-gray-300 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shadow-2xs"
           >

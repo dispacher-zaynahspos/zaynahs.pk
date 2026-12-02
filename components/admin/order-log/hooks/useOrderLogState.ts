@@ -17,7 +17,10 @@ import {
   setCachedOrders,
   invalidateOrdersCache,
 } from '../ordersCache';
-import { playOrderChime } from '@/lib/utils/orderChime';
+import {
+  isRealNewOrderPayload,
+  OrderRealtimeCandidate,
+} from '@/lib/utils/orderChime';
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
 
 export interface CustomerFilter {
@@ -74,12 +77,13 @@ export function useOrderLogState({
   const [totalRows, setTotalRows] = useState(initialTotalRows ?? initialOrders.length);
 
   const isFirstFetch = useRef(true);
+  const prevSearchTermRef = useRef('');
 
   useEffect(() => {
-    if (!selectedCustomer && !searchQuery.trim()) {
+    if (!selectedCustomer && !searchQuery.trim() && dateFilter === initialDateFilter && statusFilter === 'all' && activeTab === 'all') {
       setOrders(initialOrders);
     }
-  }, [initialOrders, selectedCustomer, searchQuery]);
+  }, [initialOrders, selectedCustomer, searchQuery, dateFilter, initialDateFilter, statusFilter, activeTab]);
 
   // Global order search: when the user types a query, search the FULL orders table
   // (ignoring the date window) instead of only filtering the current date-paginated
@@ -188,14 +192,41 @@ export function useOrderLogState({
     toast.success('All orders restored');
   };
 
+  const clearAllFilters = () => {
+    setSelectedCustomer(null);
+    setSearchQuery('');
+    setIsSearchExpanded(false);
+    setStatusFilter('all');
+    setActiveTab('all');
+    setDateFilter('today');
+    setCustomStartDate('');
+    setCustomEndDate('');
+    setCurrentPage(1);
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.removeItem(ORDERS_FILTER_STORAGE_KEY);
+        sessionStorage.setItem('admin_orders_return_url', window.location.pathname);
+      } catch {}
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    fetchOrdersByDate('today', undefined, undefined, 1, rowsPerPage, 'all', 'all');
+    toast.success('Filters cleared');
+  };
+
   useEffect(() => {
     if (!isInitialized) return;
     const term = searchQuery.trim();
+    const prevTerm = prevSearchTermRef.current;
+    prevSearchTermRef.current = term;
+
     if (!term) {
-      if (selectedCustomer) {
-        fetchOrdersForCustomer(selectedCustomer);
-      } else {
-        fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage);
+      // Only trigger refetch on search clear (not on initial mount)
+      if (prevTerm) {
+        if (selectedCustomer) {
+          fetchOrdersForCustomer(selectedCustomer);
+        } else {
+          fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
+        }
       }
       return;
     }
@@ -210,10 +241,15 @@ export function useOrderLogState({
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    const validDates = ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'];
+    const validTabs = ['all', 'unfulfilled', 'fulfilled', 'unpaid', 'open', 'archived'] as const;
+    type TabKey = typeof validTabs[number];
+
     const params = new URLSearchParams(window.location.search);
     const hasUrlParams =
       params.has('timeRange') ||
       params.has('tab') ||
+      params.has('status') ||
       params.has('search') ||
       params.has('customerId') ||
       params.has('customerPhone') ||
@@ -224,7 +260,7 @@ export function useOrderLogState({
 
     if (hasUrlParams) {
       const timeParam = params.get('timeRange');
-      if (timeParam && ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'].includes(timeParam)) {
+      if (timeParam && validDates.includes(timeParam)) {
         setDateFilter(timeParam);
       }
       const sDate = params.get('startDate');
@@ -232,9 +268,15 @@ export function useOrderLogState({
       const eDate = params.get('endDate');
       if (eDate) setCustomEndDate(eDate);
 
-      const tabParam = params.get('tab') as 'all' | 'unfulfilled' | 'unpaid' | 'open' | 'archived' | null;
-      if (tabParam && ['all', 'unfulfilled', 'unpaid', 'open', 'archived'].includes(tabParam)) {
+      const tabParam = params.get('tab') as TabKey | null;
+      if (tabParam && (validTabs as readonly string[]).includes(tabParam)) {
         setActiveTab(tabParam);
+      }
+
+      const stParam = params.get('status');
+      if (stParam) {
+        setStatusFilter(stParam);
+        if (stParam !== 'all') setIsFiltersExpanded(true);
       }
 
       const qParam = params.get('search');
@@ -259,30 +301,36 @@ export function useOrderLogState({
         setSelectedCustomer(null);
       }
     } else {
-      // Direct navigation to /admin/orders without params: strictly ensure no leftover customer lock
-      setSelectedCustomer(null);
+      // Restore previously active filters from sessionStorage so back-navigation never loses filters
       try {
         const savedRaw = sessionStorage.getItem(ORDERS_FILTER_STORAGE_KEY);
         if (savedRaw) {
           const saved = JSON.parse(savedRaw);
-          if (saved.selectedCustomer) {
-            delete saved.selectedCustomer;
-            sessionStorage.setItem(ORDERS_FILTER_STORAGE_KEY, JSON.stringify(saved));
-          }
-          if (saved.dateFilter && ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'].includes(saved.dateFilter)) {
+          if (saved.dateFilter && validDates.includes(saved.dateFilter)) {
             setDateFilter(saved.dateFilter);
           }
           if (saved.customStartDate) setCustomStartDate(saved.customStartDate);
           if (saved.customEndDate) setCustomEndDate(saved.customEndDate);
-          if (saved.activeTab && ['all', 'unfulfilled', 'fulfilled', 'unpaid', 'open', 'archived'].includes(saved.activeTab)) {
+          if (saved.activeTab && (validTabs as readonly string[]).includes(saved.activeTab)) {
             setActiveTab(saved.activeTab);
+          }
+          if (saved.statusFilter && saved.statusFilter !== 'all') {
+            setStatusFilter(saved.statusFilter);
+            setIsFiltersExpanded(true);
           }
           if (saved.searchQuery) {
             setSearchQuery(saved.searchQuery);
             setIsSearchExpanded(true);
           }
+          if (saved.selectedCustomer) {
+            setSelectedCustomer(saved.selectedCustomer);
+            fetchOrdersForCustomer(saved.selectedCustomer);
+          }
           if (saved.currentPage && typeof saved.currentPage === 'number') {
             setCurrentPage(saved.currentPage);
+          }
+          if (saved.rowsPerPage && typeof saved.rowsPerPage === 'number') {
+            setRowsPerPage(saved.rowsPerPage);
           }
         }
       } catch (e) {
@@ -293,17 +341,11 @@ export function useOrderLogState({
     const handlePopState = () => {
       const p = new URLSearchParams(window.location.search);
       const timeParam = p.get('timeRange');
-      if (timeParam && ['today', 'yesterday', 'tomorrow', 'last7', 'last30', 'custom', 'all'].includes(timeParam)) {
-        setDateFilter(timeParam);
-      } else {
-        setDateFilter('today');
-      }
-      const tabParam = p.get('tab') as 'all' | 'unfulfilled' | 'unpaid' | 'open' | 'archived' | null;
-      if (tabParam && ['all', 'unfulfilled', 'unpaid', 'open', 'archived'].includes(tabParam)) {
-        setActiveTab(tabParam);
-      } else {
-        setActiveTab('all');
-      }
+      setDateFilter(timeParam && validDates.includes(timeParam) ? timeParam : 'today');
+      const tabParam = p.get('tab') as TabKey | null;
+      setActiveTab(tabParam && (validTabs as readonly string[]).includes(tabParam) ? tabParam : 'all');
+      const stParam = p.get('status');
+      setStatusFilter(stParam || 'all');
       const qParam = p.get('search');
       setSearchQuery(qParam || '');
       const cId = p.get('customerId') || undefined;
@@ -333,7 +375,9 @@ export function useOrderLogState({
         customStartDate,
         customEndDate,
         activeTab,
+        statusFilter,
         searchQuery,
+        selectedCustomer,
         currentPage,
         rowsPerPage,
       };
@@ -350,6 +394,9 @@ export function useOrderLogState({
     if (customEndDate) params.set('endDate', customEndDate);
     if (activeTab && activeTab !== 'all') {
       params.set('tab', activeTab);
+    }
+    if (statusFilter && statusFilter !== 'all') {
+      params.set('status', statusFilter);
     }
     if (searchQuery.trim()) {
       params.set('search', searchQuery.trim());
@@ -370,12 +417,16 @@ export function useOrderLogState({
     const newQs = params.toString();
     const newUrl = window.location.pathname + (newQs ? '?' + newQs : '');
     window.history.replaceState(null, '', newUrl);
+    try {
+      sessionStorage.setItem('admin_orders_return_url', newUrl);
+    } catch {}
   }, [
     isInitialized,
     dateFilter,
     customStartDate,
     customEndDate,
     activeTab,
+    statusFilter,
     searchQuery,
     selectedCustomer,
     currentPage,
@@ -542,12 +593,16 @@ export function useOrderLogState({
         (payload) => {
           if (payload.eventType === 'INSERT') {
             const newOrder = mapOrderRow(payload.new as unknown as OrderRow);
+            const candidate = payload.new as unknown as OrderRealtimeCandidate;
             setOrders(prev => {
               if (prev.some(o => o.id === newOrder.id)) return prev;
               return [newOrder, ...prev];
             });
-            playOrderChime();
-            toast.info(`New Order received: ${newOrder.order_number}`);
+            // Chime is handled by useOrderNotification (SSOT) in AdminClientLayout;
+            // only show toast here when the row is a genuine real order (not synthetic test).
+            if (isRealNewOrderPayload(candidate)) {
+              toast.info(`New Order received: ${newOrder.order_number}`);
+            }
             invalidateOrdersCache(); // new order → bust stale counts/pages
           } else if (payload.eventType === 'UPDATE') {
             const updatedOrder = mapOrderRow(payload.new as unknown as OrderRow);
@@ -682,6 +737,14 @@ export function useOrderLogState({
     setIsRefreshing
   );
 
+  const hasActiveFilter = Boolean(
+    selectedCustomer ||
+    searchQuery.trim() ||
+    statusFilter !== 'all' ||
+    activeTab !== 'all' ||
+    (dateFilter && dateFilter !== 'today')
+  );
+
   return {
     router,
     orders,
@@ -712,6 +775,8 @@ export function useOrderLogState({
     selectedCustomer,
     setSelectedCustomer,
     clearCustomerFilter,
+    clearAllFilters,
+    hasActiveFilter,
     currentPage,
     rowsPerPage,
     totalRows,
