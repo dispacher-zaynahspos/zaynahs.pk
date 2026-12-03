@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { upsertAbandonedCart } from '@/lib/services/abandonedCarts';
 import { checkRateLimit, getClientIp, tooManyRequests } from '@/lib/security/abuseProtection';
+import { hasMeaningfulContact, syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
 
 /**
  * POST /api/abandoned-cart
- * Called from the client when cart data or checkout contact info changes.
+ * Called from the client when cart data + checkout contact info changes.
+ * Skips pure anonymous browsing carts without any name/phone/email, and
+ * auto-syncs entered contacts into Customers & Leads tables.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -24,16 +27,19 @@ export async function POST(req: NextRequest) {
       customerPostalCode,
       items,
       subtotal,
-      currency
+      currency,
     } = body;
 
     if (!sessionId || !items || !Array.isArray(items)) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // Only track if cart has items
-    if (items.length === 0) {
-      return NextResponse.json({ skipped: true });
+    // Only track if cart has items AND visitor entered name / phone / email
+    if (
+      items.length === 0 ||
+      !hasMeaningfulContact({ name: customerName, phone: customerPhone, email: customerEmail })
+    ) {
+      return NextResponse.json({ skipped: true, reason: 'no_contact_info' });
     }
 
     const cart = await upsertAbandonedCart({
@@ -48,6 +54,13 @@ export async function POST(req: NextRequest) {
       items,
       subtotal: subtotal ?? 0,
       currency: currency ?? 'PKR',
+    });
+
+    await syncContactToLeadsAndCustomer({
+      name: customerName,
+      phone: customerPhone,
+      email: customerEmail,
+      source: 'checkout',
     });
 
     return NextResponse.json({ success: true, cartId: cart.id });

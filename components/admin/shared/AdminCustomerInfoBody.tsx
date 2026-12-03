@@ -13,6 +13,7 @@ interface AdminCustomerInfoBodyProps {
   phone?: string | null;
   whatsappHref?: string;
   email?: string | null;
+  emailHref?: string;
   address?: string | null;
   apartment?: string | null;
   city?: string | null;
@@ -37,6 +38,7 @@ export function AdminCustomerInfoBody({
   phone,
   whatsappHref,
   email,
+  emailHref,
   address,
   apartment,
   city,
@@ -162,9 +164,9 @@ export function AdminCustomerInfoBody({
         {email && (
           <div className="mt-2.5 flex items-center justify-between gap-2 min-w-0">
             <a
-              href={email.includes('@') ? `mailto:${email}` : undefined}
+              href={emailHref || (email.includes('@') ? `mailto:${email}` : undefined)}
               className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-xs text-[#2c6ecb] dark:text-blue-300 hover:underline truncate font-semibold"
-              title="Email customer"
+              title="Email customer with pre-filled details"
             >
               {email}
             </a>

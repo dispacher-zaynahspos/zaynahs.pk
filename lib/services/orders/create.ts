@@ -9,6 +9,7 @@ import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 import { verifyOrderSecurity } from '@/lib/security/abuseProtection';
 import { mapOrder, OrderRow } from './types';
 import { StockValidationError, validateCartItemsStock, formatStockIssueMessage } from './stockCheck';
+import { syncContactToLeadsAndCustomer } from '@/lib/services/leads/syncContactLead';
 
 /** Minimal customer row shape used during guest customer resolution. */
 interface CustomerLookupRow {
@@ -374,8 +375,21 @@ export const createOrder = async (order: {
       await Promise.all(postOrderTasks);
     }
 
-    // Dispatch customer & admin order confirmation emails asynchronously (kept alive via Next.js after() on Workers/Vercel)
+    // Dispatch customer & admin order confirmation emails + lead sync asynchronously (kept alive via Next.js after() on Workers/Vercel)
     const runOrderEmails = async () => {
+      try {
+        await syncContactToLeadsAndCustomer(
+          {
+            name: order.customerName,
+            phone: order.customerPhone,
+            email: order.customerEmail,
+            source: 'order',
+          },
+          { syncCustomer: false }
+        );
+      } catch (leadErr) {
+        console.warn('[orders] lead sync failed:', leadErr);
+      }
       try {
         const { onOrderPlaced } = await import('@/lib/email/triggers');
         await onOrderPlaced(mapped, {

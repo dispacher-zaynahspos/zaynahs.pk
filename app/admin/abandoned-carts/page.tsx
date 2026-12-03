@@ -2,8 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
-import { ShoppingCart, RefreshCw, Trash2, Search } from '@/components/common/Icons';
+import { ShoppingCart, RefreshCw, Trash2, Search, Send } from '@/components/common/Icons';
 import { 
   AbandonedCartStats, 
   AbandonedCartTable, 
@@ -12,6 +13,7 @@ import {
 import { useAbandonedCartsData } from './hooks/useAbandonedCartsData';
 
 export default function AbandonedCartsPage() {
+  const router = useRouter();
   const [isFullWidth, setIsFullWidth] = useState(false);
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
 
@@ -89,6 +91,27 @@ export default function AbandonedCartsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                if (selectedIds.length > 0) {
+                  sessionStorage.setItem(
+                    'campaign_target_handoff',
+                    JSON.stringify({ abandoned_cart_ids: selectedIds })
+                  );
+                } else {
+                  sessionStorage.removeItem('campaign_target_handoff');
+                }
+              } catch {}
+              router.push('/admin/campaigns?audience=abandoned_carts');
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            title="Send bulk offer or recovery email campaign"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>{selectedIds.length > 0 ? `Email Offer (${selectedIds.length})` : 'Bulk Email Offer'}</span>
+          </button>
           <Link
             href="/admin/orders"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#16162a] text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold transition-all shadow-xs"

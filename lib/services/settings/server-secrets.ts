@@ -16,22 +16,35 @@ import { decryptSecret } from '@/lib/utils/secret-crypto';
  */
 
 export interface SmtpCredentials {
+  email_provider: 'gmail' | 'resend' | 'auto';
   smtp_email: string;
   smtp_app_password: string;
   smtp_from_name: string;
+  resend_api_key: string;
+  resend_from_email: string;
+  resend_from_name: string;
 }
 
 export async function getSmtpCredentials(): Promise<SmtpCredentials | null> {
   const { data } = await supabaseAdmin
     .from('store_settings')
-    .select('smtp_email, smtp_app_password, smtp_from_name')
+    .select(
+      'email_provider, smtp_email, smtp_app_password, smtp_from_name, resend_api_key, resend_from_email, resend_from_name'
+    )
     .eq('id', STORE_SETTINGS_ID)
     .maybeSingle();
   if (!data) return null;
+  const rawProvider = String(data.email_provider || 'gmail');
+  const email_provider: 'gmail' | 'resend' | 'auto' =
+    rawProvider === 'resend' || rawProvider === 'auto' ? rawProvider : 'gmail';
   return {
+    email_provider,
     smtp_email: data.smtp_email ?? '',
     smtp_app_password: decryptSecret(data.smtp_app_password ?? ''),
     smtp_from_name: data.smtp_from_name ?? '',
+    resend_api_key: decryptSecret(data.resend_api_key ?? ''),
+    resend_from_email: data.resend_from_email ?? '',
+    resend_from_name: data.resend_from_name ?? '',
   };
 }
 

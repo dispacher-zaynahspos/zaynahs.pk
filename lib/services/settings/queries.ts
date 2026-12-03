@@ -95,6 +95,7 @@ export const getAdminSettings = async (): Promise<StoreSettings> => {
     try {
       const { decryptSecret, decryptSecretObject } = await import('@/lib/utils/secret-crypto');
       mapped.smtp_app_password = decryptSecret(mapped.smtp_app_password);
+      mapped.resend_api_key = decryptSecret(mapped.resend_api_key);
       mapped.postex_api_token = decryptSecret(mapped.postex_api_token);
       mapped.content_keys = decryptSecret(mapped.content_keys as string);
       mapped.vision_keys = decryptSecret(mapped.vision_keys as string);

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import { Mail, MessageSquare } from '@/components/common/Icons';
+import Link from 'next/link';
+import { Mail, MessageSquare, Send } from '@/components/common/Icons';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { getWhatsAppSubscribers, getEmailSubscribers } from '@/lib/services/sections';
@@ -21,7 +22,7 @@ function AdminLeadsPageInner() {
   const [activeTab, setActiveTab] = useAdminTab<ActiveTab>('whatsapp');
   const [searchQuery, setSearchQuery] = useState('');
   const [timeFilter, setTimeFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month'>('month');
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'wheel' | 'exit_intent'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'wheel' | 'exit_intent' | 'checkout' | 'order'>('all');
 
   useEffect(() => {
     async function loadLeads() {
@@ -154,15 +155,24 @@ function AdminLeadsPageInner() {
         <div>
           <h1 className="text-xl font-black text-gray-900 dark:text-white">Leads & Subscribers</h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            WhatsApp leads from Spin Wheel / Exit Intent + Newsletter email subscribers
+            WhatsApp &amp; Email leads captured from Checkout, Orders, Spin Wheel, Exit Intent &amp; Newsletter
           </p>
         </div>
-        <AdminSearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search name, phone, email..."
-          className="md:w-80"
-        />
+        <div className="flex flex-wrap items-center gap-2.5 md:justify-end">
+          <Link
+            href="/admin/campaigns?audience=email_subscribers,whatsapp_leads"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs whitespace-nowrap"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Bulk Email Offer</span>
+          </Link>
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search name, phone, email..."
+            className="md:w-72"
+          />
+        </div>
       </div>
 
       {/* Stats Cards */}

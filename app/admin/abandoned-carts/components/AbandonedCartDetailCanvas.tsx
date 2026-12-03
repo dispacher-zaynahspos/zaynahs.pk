@@ -1130,7 +1130,7 @@ export default function AbandonedCartDetailCanvas({
                   </div>
                 </div>
               ) : (
-                <StructuredNotesList notes={cart.notes} />
+                <StructuredNotesList notes={cart.notes} emailHrefOverride={emailUrl || undefined} />
               )}
             </div>
 
@@ -1245,6 +1245,7 @@ export default function AbandonedCartDetailCanvas({
                     phone={cart.customerPhone}
                     whatsappHref={whatsappUrl}
                     email={cart.customerEmail}
+                    emailHref={emailUrl || undefined}
                     address={cart.customerAddress}
                     apartment={cart.customerApartment}
                     city={cart.customerCity}

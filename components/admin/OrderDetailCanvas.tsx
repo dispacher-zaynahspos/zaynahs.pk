@@ -15,7 +15,7 @@ import {
   ExternalLink
 } from '@/components/common/Icons';
 import { Order, StoreSettings } from '@/lib/types';
-import { formatPrice } from '@/lib/utils/whatsapp';
+import { formatPrice, buildOrderEmailURL } from '@/lib/utils/whatsapp';
 import { getItemVariant } from '@/lib/utils/formatVariant';
 import OrderEditor from './OrderEditor';
 import { useOrderDetailState, OrderCustomerCard, OrderStatusBadge } from './order-detail';
@@ -826,7 +826,10 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   </div>
                 </div>
               ) : (
-                <StructuredNotesList notes={order.notes} />
+                <StructuredNotesList
+                  notes={order.notes}
+                  emailHrefOverride={buildOrderEmailURL(order, settings) || undefined}
+                />
               )}
             </div>
 

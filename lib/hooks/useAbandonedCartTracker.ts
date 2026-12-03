@@ -66,8 +66,20 @@ export function useAbandonedCartTracker(currency = 'PKR') {
     sessionId.current = getOrCreateSessionId();
   }, []);
 
+  const hasEnteredContact = () => {
+    const c = contactRef.current;
+    const nameLen = (c.name || '').trim().length;
+    const phoneDigits = (c.phone || '').replace(/\D/g, '').length;
+    const hasEmail = (c.email || '').trim().includes('@');
+    return nameLen >= 2 || phoneDigits >= 7 || hasEmail;
+  };
+
   const saveToServer = useCallback(async (data: AbandonedCartData) => {
     if (!data.sessionId || data.items.length === 0) return;
+    const nameLen = (data.customerName || '').trim().length;
+    const phoneDigits = (data.customerPhone || '').replace(/\D/g, '').length;
+    const hasEmail = (data.customerEmail || '').trim().includes('@');
+    if (nameLen < 2 && phoneDigits < 7 && !hasEmail) return;
     try {
       await fetch('/api/abandoned-cart', {
         method: 'POST',
@@ -79,10 +91,10 @@ export function useAbandonedCartTracker(currency = 'PKR') {
     }
   }, []);
 
-  // Debounced save on every cart change
+  // Debounced save on cart change only once visitor entered contact info
   useEffect(() => {
     if (!sessionId.current) return;
-    if (items.length === 0) return;
+    if (items.length === 0 || !hasEnteredContact()) return;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {

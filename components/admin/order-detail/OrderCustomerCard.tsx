@@ -4,7 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Order, StoreSettings } from '@/lib/types';
 import { Edit } from '@/components/common/Icons';
-import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { buildOrderEmailURL, buildOrderWhatsAppURL, extractStructuredNotesFields } from '@/lib/utils/whatsapp';
 import { getCustomerOrderCount } from '@/lib/services/orders/read';
 import { AdminCustomerInfoBody } from '@/components/admin/shared/AdminCustomerInfoBody';
 
@@ -180,21 +180,14 @@ export function OrderCustomerCard({
           </div>
         ) : (
           (() => {
-            const lines = (order.notes || '').split('\n');
-            const getField = (prefix: string) => {
-              const hit = lines.find((l) => l.toLowerCase().startsWith(prefix));
-              return hit ? hit.substring(prefix.length).trim() : '';
-            };
-            const contactEmail = getField('contact:') || (order as unknown as { customer_email?: string }).customer_email || '';
+            const fields = extractStructuredNotesFields(order.notes);
+            const contactEmail = fields['contact'] || order.customer_email || '';
             const badgeText =
               orderCount === null
                 ? (order.customer_id ? 'Loading orders…' : 'Guest (no account)')
                 : `${orderCount} order${orderCount === 1 ? '' : 's'}`;
-            const whatsappHref = order.customer_phone
-              ? `https://wa.me/${cleanWhatsAppPhone(order.customer_phone)}?text=${encodeURIComponent(
-                  `Hello ${order.customer_name || 'Customer'}, we are contacting you regarding your ${settings.store_name || 'order'} ${order.order_number} for ${settings.currency_symbol || 'Rs.'}${order.total}.`
-                )}`
-              : undefined;
+            const whatsappHref = buildOrderWhatsAppURL(order, settings) || undefined;
+            const emailHref = contactEmail ? buildOrderEmailURL(order, settings, contactEmail) || undefined : undefined;
 
             return (
               <AdminCustomerInfoBody
@@ -206,11 +199,12 @@ export function OrderCustomerCard({
                 phone={order.customer_phone}
                 whatsappHref={whatsappHref}
                 email={contactEmail || undefined}
-                address={getField('address:') || undefined}
-                apartment={getField('apt/suite:') || undefined}
-                city={getField('city:') || undefined}
-                postalCode={getField('postal:') || undefined}
-                coordinates={getField('coordinates:') || undefined}
+                emailHref={emailHref}
+                address={fields['address'] || undefined}
+                apartment={fields['apt/suite'] || undefined}
+                city={fields['city'] || undefined}
+                postalCode={fields['postal'] || undefined}
+                coordinates={fields['coordinates'] || undefined}
                 emptyNameFallback="Guest Customer"
                 emptyAddressFallback="No address provided"
                 showBillingAddress

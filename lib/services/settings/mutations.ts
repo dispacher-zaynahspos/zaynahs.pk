@@ -387,9 +387,13 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
     if (settings.collection_description_prompt !== undefined) updatePayload.collection_description_prompt = settings.collection_description_prompt;
     if (settings.collection_description_limit !== undefined) updatePayload.collection_description_limit = settings.collection_description_limit;
 
+    if (settings.email_provider !== undefined) updatePayload.email_provider = settings.email_provider;
     if (settings.smtp_email !== undefined) updatePayload.smtp_email = settings.smtp_email;
     if (settings.smtp_app_password) updatePayload.smtp_app_password = encryptSecret(settings.smtp_app_password); // secret: encrypted-at-rest, write-only-if-provided
     if (settings.smtp_from_name !== undefined) updatePayload.smtp_from_name = settings.smtp_from_name;
+    if (settings.resend_api_key) updatePayload.resend_api_key = encryptSecret(settings.resend_api_key); // secret: encrypted-at-rest, write-only-if-provided
+    if (settings.resend_from_email !== undefined) updatePayload.resend_from_email = settings.resend_from_email;
+    if (settings.resend_from_name !== undefined) updatePayload.resend_from_name = settings.resend_from_name;
     if (settings.admin_notification_email !== undefined) updatePayload.admin_notification_email = settings.admin_notification_email;
     if (settings.email_notifications !== undefined) updatePayload.email_notifications = typeof settings.email_notifications === 'string' ? JSON.parse(settings.email_notifications) : settings.email_notifications;
     if (settings.low_stock_threshold !== undefined) updatePayload.low_stock_threshold = settings.low_stock_threshold;

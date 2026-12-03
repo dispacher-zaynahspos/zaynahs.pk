@@ -4,6 +4,17 @@
 
 ---
 
+### [2026-12-04] v10.2.0 — Dual Email Delivery (Gmail SMTP + Resend API) & Bulk Offer Campaigns
+
+**Files:** `supabase/migrations/20261204000000_dual_email_resend_and_campaigns.sql`, `supabase/schema/SUPER_MASTER_SCHEMA.sql`
+
+**Changes:**
+1. Added `email_provider`, `resend_api_key` (secret, excluded from `store_settings_public` and revoked from `anon, authenticated`), `resend_from_email`, `resend_from_name` to `public.store_settings`.
+2. Recreated `public.store_settings_public` excluding `resend_api_key`.
+3. Created `public.email_campaigns` and `public.email_campaign_recipients` (UUID PKs, snake_case, RLS enabled with `public.is_admin()` policies only, no public read/write).
+
+---
+
 ### [2026-11-18] v10.1.1 — `store_settings.footer_content_width` parity fix + checker hardening
 
 **Files:** `supabase/schema/SUPER_MASTER_SCHEMA.sql`, `scripts/check-master-schema.mjs` (no new migration — column already shipped in `20261011140000_unified_catalog_grid_controls.sql`)

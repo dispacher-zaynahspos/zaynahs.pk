@@ -355,11 +355,17 @@ export function buildSettingsPayload(data: {
     collection_default_template: aiEmails.collectionDefaultTemplate.trim(),
     collection_description_prompt: aiEmails.collectionDescriptionPrompt.trim(),
     collection_description_limit: Number(aiEmails.collectionDescriptionLimit) || 150,
+    email_provider: aiEmails.emailProvider,
     smtp_email: aiEmails.smtpEmail.trim(),
     ...(aiEmails.smtpAppPassword.trim() && !aiEmails.smtpAppPassword.trim().startsWith('enc:v1:')
       ? { smtp_app_password: aiEmails.smtpAppPassword.trim() }
       : {}),
     smtp_from_name: aiEmails.smtpFromName.trim(),
+    ...(aiEmails.resendApiKey.trim() && !aiEmails.resendApiKey.trim().startsWith('enc:v1:')
+      ? { resend_api_key: aiEmails.resendApiKey.trim() }
+      : {}),
+    resend_from_email: aiEmails.resendFromEmail.trim(),
+    resend_from_name: aiEmails.resendFromName.trim(),
     admin_notification_email: aiEmails.adminNotificationEmail.trim(),
     email_notifications: aiEmails.emailNotifications,
     low_stock_threshold: Number(aiEmails.lowStockThreshold) || 5,

@@ -168,7 +168,7 @@ export async function markCartAsOrdered(sessionId: string, orderId: string): Pro
     .eq('order_placed', false);
 }
 
-/** Get all abandoned carts for admin */
+/** Get all abandoned carts for admin (excludes unrecovered anonymous browsing carts with zero contact info) */
 export async function getAllAbandonedCarts(): Promise<AbandonedCart[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -177,7 +177,13 @@ export async function getAllAbandonedCarts(): Promise<AbandonedCart[]> {
     .order('last_activity', { ascending: false })
     .limit(500);
   if (error) throw error;
-  return (data ?? []).map(mapCart);
+  return (data ?? [])
+    .map(mapCart)
+    .filter(
+      (c) =>
+        c.orderPlaced ||
+        Boolean(c.customerName?.trim() || c.customerPhone?.trim() || c.customerEmail?.trim())
+    );
 }
 
 /** Get single cart by ID */

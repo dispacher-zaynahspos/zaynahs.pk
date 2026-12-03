@@ -15,8 +15,8 @@ interface WhatsAppLeadsTabProps {
   searchQuery: string;
   timeFilter: 'all' | 'today' | 'yesterday' | 'week' | 'month';
   setTimeFilter: (val: 'all' | 'today' | 'yesterday' | 'week' | 'month') => void;
-  sourceFilter: 'all' | 'wheel' | 'exit_intent';
-  setSourceFilter: (val: 'all' | 'wheel' | 'exit_intent') => void;
+  sourceFilter: 'all' | 'wheel' | 'exit_intent' | 'checkout' | 'order';
+  setSourceFilter: (val: 'all' | 'wheel' | 'exit_intent' | 'checkout' | 'order') => void;
   handleDeleteWhatsAppLead: (id: string) => void;
   handleCopyLead: (lead: WhatsAppSubscriber) => void;
   getCleanPhone: (phone: string) => string;
@@ -61,18 +61,26 @@ export default function WhatsAppLeadsTab({
           ]}
         />
         <div className="h-6 w-px bg-gray-200 dark:bg-gray-800 hidden sm:block" />
-        <div className="flex items-center gap-1.5">
-          {(['all', 'wheel', 'exit_intent'] as const).map((s) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['all', 'checkout', 'order', 'wheel', 'exit_intent'] as const).map((s) => (
             <button
               key={s}
               onClick={() => setSourceFilter(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 sourceFilter === s
                   ? 'bg-[#1a1a2e] dark:bg-amber-600 text-white'
                   : 'bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-600 dark:text-gray-300'
               }`}
             >
-              {s === 'all' ? 'All Sources' : s === 'wheel' ? 'Spin Wheel' : 'Exit Popup'}
+              {s === 'all'
+                ? 'All Sources'
+                : s === 'checkout'
+                  ? 'Checkout'
+                  : s === 'order'
+                    ? 'Order'
+                    : s === 'wheel'
+                      ? 'Spin Wheel'
+                      : 'Exit Popup'}
             </button>
           ))}
         </div>
@@ -126,12 +134,28 @@ export default function WhatsAppLeadsTab({
                           minute: '2-digit',
                         })
                       : '-';
-                    const isWheel = (lead.source_type || 'wheel') === 'wheel';
+                    const src = lead.source_type || 'wheel';
+                    const badgeStyle =
+                      src === 'wheel'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400'
+                        : src === 'checkout'
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300'
+                          : src === 'order'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400';
+                    const badgeLabel =
+                      src === 'wheel'
+                        ? 'Spin Wheel'
+                        : src === 'checkout'
+                          ? 'Checkout'
+                          : src === 'order'
+                            ? 'Order'
+                            : 'Exit Popup';
                     return (
                       <tr key={lead.id} className="hover:bg-gray-50/30 dark:hover:bg-white/5 transition-colors">
                         <td className="py-4 px-6">
                           <div className="font-bold text-gray-950 dark:text-white text-sm">
-                            {lead.name || 'Anonymous Guest'}
+                            {lead.name || 'Guest'}
                           </div>
                           {lead.email ? (
                             <div className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5 flex items-center gap-1">
@@ -149,14 +173,10 @@ export default function WhatsAppLeadsTab({
                         </td>
                         <td className="py-4 px-6">
                           <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                              isWheel
-                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400'
-                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400'
-                            }`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${badgeStyle}`}
                           >
-                            {isWheel ? <Zap className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}
-                            {isWheel ? 'Spin Wheel' : 'Exit Popup'}
+                            {src === 'wheel' ? <Zap className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}
+                            {badgeLabel}
                           </span>
                         </td>
                         <td className="py-4 px-6 text-gray-500 dark:text-gray-400">
@@ -216,7 +236,17 @@ export default function WhatsAppLeadsTab({
                       day: 'numeric',
                     })
                   : '-';
-                const isWheel = (lead.source_type || 'wheel') === 'wheel';
+                const src = lead.source_type || 'wheel';
+                const badgeStyle =
+                  src === 'wheel'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400'
+                    : src === 'checkout'
+                      ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300'
+                      : src === 'order'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400';
+                const badgeShort =
+                  src === 'wheel' ? 'Wheel' : src === 'checkout' ? 'Checkout' : src === 'order' ? 'Order' : 'Exit';
                 return (
                   <div
                     key={lead.id}
@@ -225,19 +255,15 @@ export default function WhatsAppLeadsTab({
                     <div className="flex items-start justify-between">
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-black text-gray-900 dark:text-white truncate">
-                          {lead.name || 'Anonymous Guest'}
+                          {lead.name || 'Guest'}
                         </h3>
                         <p className="text-xs font-mono text-gray-600 dark:text-gray-400 mt-0.5">{lead.phone}</p>
                         {lead.email && <p className="text-[10px] text-gray-400 mt-0.5 truncate">{lead.email}</p>}
                       </div>
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider flex-shrink-0 ml-2 ${
-                          isWheel
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-400'
-                        }`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider flex-shrink-0 ml-2 ${badgeStyle}`}
                       >
-                        {isWheel ? 'Wheel' : 'Exit'}
+                        {badgeShort}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400 font-semibold">

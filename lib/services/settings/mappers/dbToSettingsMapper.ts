@@ -369,8 +369,11 @@ export const mapSettings = (row: SettingsRow): StoreSettings => ({
   collection_description_prompt: row.collection_description_prompt ?? 'Write an engaging collection overview inspired by: Explore our exclusively curated collection, featuring premium styles, soft fabrics, and comfortable fits.',
   collection_description_limit: row.collection_description_limit ?? 80,
 
+  email_provider: (row.email_provider === 'resend' || row.email_provider === 'auto' ? row.email_provider : 'gmail') as 'gmail' | 'resend' | 'auto',
   smtp_email: row.smtp_email ?? '',
   smtp_from_name: row.smtp_from_name ?? '',
+  resend_from_email: row.resend_from_email ?? '',
+  resend_from_name: row.resend_from_name ?? '',
   admin_notification_email: row.admin_notification_email ?? '',
   email_notifications: typeof row.email_notifications === 'string' ? JSON.parse(row.email_notifications) : (row.email_notifications ?? undefined),
   low_stock_threshold: row.low_stock_threshold ?? 5,
@@ -429,6 +432,7 @@ export const mapAdminSettings = (row: SettingsRow & Record<string, unknown>): St
     content_keys: row.content_keys ?? '',
     vision_keys: row.vision_keys ?? '',
     smtp_app_password: row.smtp_app_password ?? '',
+    resend_api_key: row.resend_api_key ?? '',
     postex_api_token: row.postex_api_token ?? '',
   };
 };

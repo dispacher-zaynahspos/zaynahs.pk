@@ -378,9 +378,13 @@ export interface SettingsRow {
   collection_description_prompt?: string | null;
   collection_description_limit?: number | null;
 
+  email_provider?: string | null;
   smtp_email?: string | null;
   smtp_app_password?: string | null;
   smtp_from_name?: string | null;
+  resend_api_key?: string | null;
+  resend_from_email?: string | null;
+  resend_from_name?: string | null;
   admin_notification_email?: string | null;
   email_notifications?: unknown | null;
   low_stock_threshold?: number | null;

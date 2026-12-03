@@ -312,12 +312,20 @@ export function SettingsTabRendererAdvanced({ activeTab, s }: SettingsTabRendere
     case 'email':
       return (
         <EmailTab
+          emailProvider={s.emailProvider}
+          setEmailProvider={s.setEmailProvider}
           smtpEmail={s.smtpEmail}
           setSmtpEmail={s.setSmtpEmail}
           smtpAppPassword={s.smtpAppPassword}
           setSmtpAppPassword={s.setSmtpAppPassword}
           smtpFromName={s.smtpFromName}
           setSmtpFromName={s.setSmtpFromName}
+          resendApiKey={s.resendApiKey}
+          setResendApiKey={s.setResendApiKey}
+          resendFromEmail={s.resendFromEmail}
+          setResendFromEmail={s.setResendFromEmail}
+          resendFromName={s.resendFromName}
+          setResendFromName={s.setResendFromName}
           adminNotificationEmail={s.adminNotificationEmail}
           setAdminNotificationEmail={s.setAdminNotificationEmail}
           emailNotifications={s.emailNotifications}

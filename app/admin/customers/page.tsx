@@ -4,7 +4,9 @@ import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { getAdminCustomers } from '@/lib/services/customers';
 import { getWhatsAppSubscribers } from '@/lib/services/sections';
 import { getOrdersByCustomerId } from '@/lib/services/orders';
+import Link from 'next/link';
 import { Order, WhatsAppSubscriber } from '@/lib/types';
+import { Send } from '@/components/common/Icons';
 import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
@@ -145,12 +147,21 @@ function AdminCustomersPageInner() {
           <h1 className="text-xl font-black text-gray-900 dark:text-white">Customers Directory</h1>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Manage and contact your e-store customers</p>
         </div>
-        <AdminSearchInput
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder="Search name, phone, email..."
-          className="md:w-80"
-        />
+        <div className="flex flex-wrap items-center gap-2.5 md:justify-end">
+          <Link
+            href="/admin/campaigns?audience=customers"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs whitespace-nowrap"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>Bulk Email Offer</span>
+          </Link>
+          <AdminSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search name, phone, email..."
+            className="md:w-72"
+          />
+        </div>
       </div>
 
       {/* Stats row */}

@@ -103,6 +103,11 @@ export function useSettingsAIAndEmails({ initialSettings }: UseSettingsAIAndEmai
 
   // SMTP/Email Settings States — never pre-fill an encrypted envelope (`enc:v1:...`) into the input,
   // otherwise clicking "Send Test Email" sends the ciphertext instead of letting the server decrypt DB creds.
+  const [emailProvider, setEmailProvider] = useState<'gmail' | 'resend' | 'auto'>(
+    initialSettings.email_provider === 'resend' || initialSettings.email_provider === 'auto'
+      ? initialSettings.email_provider
+      : 'gmail'
+  );
   const [smtpEmail, setSmtpEmail] = useState(initialSettings.smtp_email || '');
   const [smtpAppPassword, setSmtpAppPassword] = useState(
     initialSettings.smtp_app_password && !initialSettings.smtp_app_password.startsWith('enc:v1:')
@@ -110,6 +115,13 @@ export function useSettingsAIAndEmails({ initialSettings }: UseSettingsAIAndEmai
       : ''
   );
   const [smtpFromName, setSmtpFromName] = useState(initialSettings.smtp_from_name || '');
+  const [resendApiKey, setResendApiKey] = useState(
+    initialSettings.resend_api_key && !initialSettings.resend_api_key.startsWith('enc:v1:')
+      ? initialSettings.resend_api_key
+      : ''
+  );
+  const [resendFromEmail, setResendFromEmail] = useState(initialSettings.resend_from_email || '');
+  const [resendFromName, setResendFromName] = useState(initialSettings.resend_from_name || '');
   const [adminNotificationEmail, setAdminNotificationEmail] = useState(
     initialSettings.admin_notification_email || ''
   );
@@ -182,12 +194,20 @@ export function useSettingsAIAndEmails({ initialSettings }: UseSettingsAIAndEmai
     setCollectionDescriptionPrompt,
     collectionDescriptionLimit,
     setCollectionDescriptionLimit,
+    emailProvider,
+    setEmailProvider,
     smtpEmail,
     setSmtpEmail,
     smtpAppPassword,
     setSmtpAppPassword,
     smtpFromName,
     setSmtpFromName,
+    resendApiKey,
+    setResendApiKey,
+    resendFromEmail,
+    setResendFromEmail,
+    resendFromName,
+    setResendFromName,
     adminNotificationEmail,
     setAdminNotificationEmail,
     lowStockThreshold,

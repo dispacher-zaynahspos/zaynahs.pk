@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 interface StructuredNotesListProps {
   notes?: string | null;
+  emailHrefOverride?: string;
 }
 
 interface FieldTone {
@@ -86,7 +87,7 @@ function getFieldTone(rawLabel: string): FieldTone {
  * Highlights customer instructions in blue, color-codes structured fields,
  * and includes 1-click Copy buttons on every row and Note block.
  */
-export function StructuredNotesList({ notes }: StructuredNotesListProps) {
+export function StructuredNotesList({ notes, emailHrefOverride }: StructuredNotesListProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   if (!notes || !notes.trim()) {
@@ -177,8 +178,9 @@ export function StructuredNotesList({ notes }: StructuredNotesListProps) {
                     </a>
                   ) : tone.type === 'email' && cleanVal && cleanVal.includes('@') ? (
                     <a
-                      href={`mailto:${cleanVal}`}
+                      href={emailHrefOverride || `mailto:${cleanVal}`}
                       className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                      title="Email customer with pre-filled details"
                     >
                       {cleanVal}
                     </a>

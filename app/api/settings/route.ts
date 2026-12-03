@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
  */
 const SECRET_KEYS = [
   'smtp_app_password',
+  'resend_api_key',
   'postex_api_token',
   'content_keys',
   'vision_keys',

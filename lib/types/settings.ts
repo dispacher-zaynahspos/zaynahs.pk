@@ -531,11 +531,15 @@ export interface StoreSettings {
   collection_description_prompt?: string;
   collection_description_limit?: number;
 
-  // SMTP/Email Fallback Columns
+  // SMTP/Email & Resend Delivery Columns
   store_url?: string;
+  email_provider?: 'gmail' | 'resend' | 'auto';
   smtp_email?: string;
   smtp_app_password?: string;
   smtp_from_name?: string;
+  resend_api_key?: string;
+  resend_from_email?: string;
+  resend_from_name?: string;
   admin_notification_email?: string;
   email_notifications?: Record<string, boolean>;
   low_stock_threshold?: number;

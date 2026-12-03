@@ -2,10 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import OrderCreateCanvas from '@/components/admin/OrderCreateCanvas';
 import AdminSearchInput from '@/components/admin/shared/AdminSearchInput';
 import AdminDateFilter from '@/components/admin/shared/AdminDateFilter';
-import { Search, TrendingUp, SlidersHorizontal } from '@/components/common/Icons';
+import { Search, TrendingUp, SlidersHorizontal, Send } from '@/components/common/Icons';
 import { useHorizontalScroll } from '@/lib/hooks/useHorizontalScroll';
 import { Order, StoreSettings, FailedOrderAttempt } from '@/lib/types';
 
@@ -30,6 +31,7 @@ export default function OrderLog({
   settings,
   initialFailedAttempts = [],
 }: OrderLogProps) {
+  const router = useRouter();
   const o = useOrderLogState({ initialOrders, initialTotalRows, initialDateFilter, settings });
   const [isFailedModalOpen, setIsFailedModalOpen] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState<FailedOrderAttempt[]>(initialFailedAttempts);
@@ -71,6 +73,28 @@ export default function OrderLog({
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                if (o.selectedOrderIds.length > 0) {
+                  sessionStorage.setItem(
+                    'campaign_target_handoff',
+                    JSON.stringify({ order_ids: o.selectedOrderIds })
+                  );
+                } else {
+                  sessionStorage.removeItem('campaign_target_handoff');
+                }
+              } catch {}
+              router.push('/admin/campaigns?audience=orders');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            title="Send bulk offer or update email to order buyers"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>{o.selectedOrderIds.length > 0 ? `Email Offer (${o.selectedOrderIds.length})` : 'Bulk Email Offer'}</span>
+          </button>
 
           <button
             onClick={() => o.setIsCreateCanvasOpen(true)}
