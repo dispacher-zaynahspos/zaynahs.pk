@@ -20,8 +20,13 @@ export async function POST(request: NextRequest) {
     const settings = await getAdminSettings();
     const dbSmtp = await getSmtpCredentials();
 
+    const rawTypedPass = (body.smtpAppPassword || '').trim();
     const effectiveSmtpEmail = (body.smtpEmail?.trim() || dbSmtp?.smtp_email || settings.smtp_email || '').trim();
-    const effectiveAppPass = (body.smtpAppPassword?.trim() || dbSmtp?.smtp_app_password || '').trim();
+    const effectiveAppPass = (
+      rawTypedPass && !rawTypedPass.startsWith('enc:v1:')
+        ? rawTypedPass
+        : dbSmtp?.smtp_app_password || ''
+    ).trim();
     const effectiveFromName = (body.smtpFromName?.trim() || dbSmtp?.smtp_from_name || settings.smtp_from_name || settings.store_name || 'Online Store').trim();
     const adminEmail = (body.adminNotificationEmail?.trim() || settings.admin_notification_email || effectiveSmtpEmail).trim();
 

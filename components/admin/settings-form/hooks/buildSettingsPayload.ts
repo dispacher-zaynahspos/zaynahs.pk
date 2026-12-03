@@ -356,7 +356,9 @@ export function buildSettingsPayload(data: {
     collection_description_prompt: aiEmails.collectionDescriptionPrompt.trim(),
     collection_description_limit: Number(aiEmails.collectionDescriptionLimit) || 150,
     smtp_email: aiEmails.smtpEmail.trim(),
-    smtp_app_password: aiEmails.smtpAppPassword.trim(),
+    ...(aiEmails.smtpAppPassword.trim() && !aiEmails.smtpAppPassword.trim().startsWith('enc:v1:')
+      ? { smtp_app_password: aiEmails.smtpAppPassword.trim() }
+      : {}),
     smtp_from_name: aiEmails.smtpFromName.trim(),
     admin_notification_email: aiEmails.adminNotificationEmail.trim(),
     email_notifications: aiEmails.emailNotifications,

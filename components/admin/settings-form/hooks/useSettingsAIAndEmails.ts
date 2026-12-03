@@ -101,9 +101,14 @@ export function useSettingsAIAndEmails({ initialSettings }: UseSettingsAIAndEmai
     initialSettings.collection_description_limit ?? 80
   );
 
-  // SMTP/Email Settings States
+  // SMTP/Email Settings States — never pre-fill an encrypted envelope (`enc:v1:...`) into the input,
+  // otherwise clicking "Send Test Email" sends the ciphertext instead of letting the server decrypt DB creds.
   const [smtpEmail, setSmtpEmail] = useState(initialSettings.smtp_email || '');
-  const [smtpAppPassword, setSmtpAppPassword] = useState(initialSettings.smtp_app_password || '');
+  const [smtpAppPassword, setSmtpAppPassword] = useState(
+    initialSettings.smtp_app_password && !initialSettings.smtp_app_password.startsWith('enc:v1:')
+      ? initialSettings.smtp_app_password
+      : ''
+  );
   const [smtpFromName, setSmtpFromName] = useState(initialSettings.smtp_from_name || '');
   const [adminNotificationEmail, setAdminNotificationEmail] = useState(
     initialSettings.admin_notification_email || ''
