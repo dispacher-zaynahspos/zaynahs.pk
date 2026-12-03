@@ -120,3 +120,10 @@ Before completing any UI change in Admin/POS:
    - Every ordered line item in Order Detail Canvas (`OrderDetailCanvas.tsx`) and Order Quick View Modal (`OrderQuickViewModal.tsx`) MUST render its product title as plain text (so it can be freely selected/copied without accidental navigation).
    - Accompany the title with a clean, dedicated external link icon (`<ExternalLink className="w-3.5 h-3.5" />`) that serves as the ONLY clickable link to open `/admin/products/[product_id]` in a new tab (`target="_blank" rel="noopener noreferrer"`). Admin merchants must never be forced to copy IDs or manually search the catalog to inspect or edit a product appearing in an order, while title clicks remain non-redirecting.
 
+---
+
+## 11. Orders & Abandoned Carts Detail UI Parity (RULE PWA3 — MANDATORY SSOT)
+1. **Single Shared UI Standard Across Orders & Abandoned Carts**:
+   - Admin **Orders** and **Abandoned Carts** detail views (`OrderDetailCanvas`, `OrderCustomerCard`, `AbandonedCartDetailCanvas`) MUST always share the exact same layout, semantic field color-coding, Copy controls, timeline/notes editing, and quick actions via shared SSOT components (`StructuredNotesList`, `AdminCustomerInfoBody`).
+   - Never add a Copy button, highlight, badge, or field layout to only one of them — any Customer, Notes, Address, Timeline, or Item display improvement MUST apply identically to both Orders and Abandoned Carts via the shared component.
+

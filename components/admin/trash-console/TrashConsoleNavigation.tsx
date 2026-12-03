@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Search, RefreshCw, Trash2, ShoppingBag, FolderOpen, Star, ClipboardList, Users, Images, Phone, Ruler, Layers } from '@/components/common/Icons';
+import { HorizontalScrollTabs } from '@/components/admin/shared/HorizontalScrollTabs';
 
 export type TabType = 'products' | 'categories' | 'reviews' | 'orders' | 'customers' | 'media' | 'leads' | 'size_guides' | 'variant_presets';
 
@@ -114,7 +115,7 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
       </div>
 
       {/* Tabs list */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+      <HorizontalScrollTabs className="pb-1" activeTrigger={activeTab}>
         {tabList.map(tab => {
           const Icon = tab.icon;
           const count = counts[tab.key] || 0;
@@ -124,7 +125,7 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
               key={tab.key}
               type="button"
               onClick={() => handleTabChange(tab.key)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
+              className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
                 isActive
                   ? 'bg-[#1a1a2e] text-white border-[#1a1a2e] dark:bg-[#e94560] dark:border-[#e94560] shadow-sm'
                   : 'bg-white dark:bg-[#16162a] text-gray-600 dark:text-gray-400 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/60'
@@ -140,7 +141,7 @@ export const TrashConsoleNavigation: React.FC<TrashConsoleNavigationProps> = ({
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollTabs>
     </div>
   );
 };

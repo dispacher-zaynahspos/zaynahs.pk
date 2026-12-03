@@ -1,6 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import { Copy, Check } from '@/components/common/Icons';
+import { toast } from 'sonner';
 
 interface StructuredNotesListProps {
   notes?: string | null;
@@ -80,18 +82,20 @@ function getFieldTone(rawLabel: string): FieldTone {
 }
 
 /**
- * Shared color-coded renderer for structured order/cart notes.
- * Highlights customer instructions in blue and color-codes Address, City,
- * Phone, Contact/Email, Postal/GPS, and Payment Method for instant scannability.
+ * Shared color-coded renderer for structured order & abandoned cart notes.
+ * Highlights customer instructions in blue, color-codes structured fields,
+ * and includes 1-click Copy buttons on every row and Note block.
  */
 export function StructuredNotesList({ notes }: StructuredNotesListProps) {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
   if (!notes || !notes.trim()) {
     return <p className="text-xs text-gray-500 dark:text-gray-400 italic">No notes</p>;
   }
 
   const lines = notes.split('\n').map((l) => l.trim()).filter(Boolean);
   const customerNotes: string[] = [];
-  const structuredLines: Array<{ label: string; value: string } | { raw: string }> = [];
+  const structuredLines: Array<{ label: string; value: string }> = [];
 
   for (const line of lines) {
     const colonIdx = line.indexOf(':');
@@ -108,13 +112,39 @@ export function StructuredNotesList({ notes }: StructuredNotesListProps) {
     }
   }
 
+  const handleCopy = async (key: string, text: string, label: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedKey(key);
+      toast.success(`${label} copied`);
+      setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1500);
+    } catch {
+      toast.error(`Failed to copy ${label.toLowerCase()}`);
+    }
+  };
+
   return (
     <div className="space-y-2 text-xs min-w-0 max-w-full overflow-hidden break-words [overflow-wrap:anywhere]">
       {customerNotes.length > 0 && (
         <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/35 border border-blue-200/90 dark:border-blue-800/60 text-blue-800 dark:text-blue-200 min-w-0 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 mb-1 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
-            <span>Customer / Note</span>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
+              <span>Customer / Note</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCopy('customer-note', customerNotes.join(' · '), 'Note')}
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-700 bg-white/80 dark:bg-blue-950/60 text-[10px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-white cursor-pointer shrink-0"
+              title="Copy customer note"
+            >
+              {copiedKey === 'customer-note' ? <Check className="h-2.5 w-2.5 text-emerald-500" /> : <Copy className="h-2.5 w-2.5" />}
+              <span>{copiedKey === 'customer-note' ? 'Copied' : 'Copy'}</span>
+            </button>
           </div>
           <p className="font-semibold text-xs leading-relaxed break-words [overflow-wrap:anywhere]">
             {customerNotes.join(' · ')}
@@ -125,44 +155,56 @@ export function StructuredNotesList({ notes }: StructuredNotesListProps) {
       {structuredLines.length > 0 && (
         <div className="space-y-1.5 pt-0.5 min-w-0">
           {structuredLines.map((entry, idx) => {
-            if (!('label' in entry)) return null;
             const tone = getFieldTone(entry.label);
             const cleanVal = entry.value;
+            const rowKey = `row-${idx}`;
             return (
               <div
                 key={idx}
-                className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-lg border text-[12px] min-w-0 ${tone.rowClass}`}
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] min-w-0 ${tone.rowClass}`}
               >
-                <span className={`inline-flex items-center gap-1.5 font-bold shrink-0 text-[11px] ${tone.labelClass}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
-                  <span>{entry.label}:</span>
-                </span>
-                {tone.type === 'phone' && cleanVal ? (
-                  <a
-                    href={`tel:${cleanVal.replace(/[\s\-\(\)]/g, '')}`}
-                    className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                  <span className={`inline-flex items-center gap-1.5 font-bold shrink-0 text-[11px] ${tone.labelClass}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
+                    <span>{entry.label}:</span>
+                  </span>
+                  {tone.type === 'phone' && cleanVal ? (
+                    <a
+                      href={`tel:${cleanVal.replace(/[\s\-\(\)]/g, '')}`}
+                      className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                    >
+                      {cleanVal}
+                    </a>
+                  ) : tone.type === 'email' && cleanVal && cleanVal.includes('@') ? (
+                    <a
+                      href={`mailto:${cleanVal}`}
+                      className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                    >
+                      {cleanVal}
+                    </a>
+                  ) : tone.type === 'payment' ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100/90 dark:bg-amber-900/50 border border-amber-300/70 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 font-bold text-[11px]">
+                      {cleanVal}
+                    </span>
+                  ) : tone.type === 'city' ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100/90 dark:bg-sky-900/50 border border-sky-300/70 dark:border-sky-700/60 text-sky-900 dark:text-sky-100 font-bold text-[11px]">
+                      {cleanVal}
+                    </span>
+                  ) : (
+                    <span className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] ${tone.valueClass}`}>
+                      {cleanVal}
+                    </span>
+                  )}
+                </div>
+                {cleanVal && (
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(rowKey, cleanVal, entry.label)}
+                    className="inline-flex items-center justify-center p-1 rounded border border-black/10 dark:border-white/10 bg-white/75 dark:bg-black/20 text-gray-500 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white cursor-pointer shrink-0 transition-colors"
+                    title={`Copy ${entry.label}`}
                   >
-                    {cleanVal}
-                  </a>
-                ) : tone.type === 'email' && cleanVal && cleanVal.includes('@') ? (
-                  <a
-                    href={`mailto:${cleanVal}`}
-                    className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
-                  >
-                    {cleanVal}
-                  </a>
-                ) : tone.type === 'payment' ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100/90 dark:bg-amber-900/50 border border-amber-300/70 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 font-bold text-[11px]">
-                    {cleanVal}
-                  </span>
-                ) : tone.type === 'city' ? (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100/90 dark:bg-sky-900/50 border border-sky-300/70 dark:border-sky-700/60 text-sky-900 dark:text-sky-100 font-bold text-[11px]">
-                    {cleanVal}
-                  </span>
-                ) : (
-                  <span className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] ${tone.valueClass}`}>
-                    {cleanVal}
-                  </span>
+                    {copiedKey === rowKey ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                  </button>
                 )}
               </div>
             );

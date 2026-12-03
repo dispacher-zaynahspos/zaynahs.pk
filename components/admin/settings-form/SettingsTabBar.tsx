@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import {
   Settings,
@@ -17,9 +17,8 @@ import {
   User,
   Truck,
   Sparkles,
-  ChevronLeft,
-  ChevronRight,
 } from '@/components/common/Icons';
+import { HorizontalScrollTabs } from '@/components/admin/shared/HorizontalScrollTabs';
 
 // Tab order groups storefront-appearance tabs first, then operations tabs,
 // and pins the visual Customizer editor at the VERY LAST position (highlighted).
@@ -58,50 +57,19 @@ interface SettingsTabBarProps {
 export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  // Check scroll bounds to conditionally show left/right arrow buttons
-  const checkScroll = useCallback(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 6);
-    setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 6);
-  }, []);
-
-  useEffect(() => {
-    checkScroll();
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', checkScroll, { passive: true });
-    window.addEventListener('resize', checkScroll);
-    return () => {
-      el.removeEventListener('scroll', checkScroll);
-      window.removeEventListener('resize', checkScroll);
-    };
-  }, [checkScroll]);
 
   // Scroll active tab into view horizontally smoothly
   useEffect(() => {
     const activeBtn = document.getElementById(`tab-btn-${activeTab}`);
-    const tabBar = scrollContainerRef.current;
+    const tabBar = document.getElementById('settings-tab-bar');
     if (activeBtn && tabBar) {
       const containerRect = tabBar.getBoundingClientRect();
       const btnRect = activeBtn.getBoundingClientRect();
       if (btnRect.left < containerRect.left || btnRect.right > containerRect.right) {
         activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }
-      checkScroll();
     }
-  }, [activeTab, checkScroll]);
-
-  const handleScroll = (direction: 'left' | 'right') => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    const distance = direction === 'left' ? -280 : 280;
-    el.scrollBy({ left: distance, behavior: 'smooth' });
-  };
+  }, [activeTab]);
 
   const handleTabClick = (tab: typeof TABS[number]) => {
     if (tab.href.startsWith('/admin/settings?tab=') && pathname === '/admin/settings' && setActiveTab) {
@@ -112,37 +80,8 @@ export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps)
   };
 
   return (
-    <div className="relative w-full bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl p-1.5 shadow-xs mb-6 group">
-      {/* Scroll Left Button */}
-      {canScrollLeft && (
-        <button
-          type="button"
-          onClick={() => handleScroll('left')}
-          className="hidden md:flex absolute left-1 top-1/2 -translate-y-1/2 z-10 h-7 w-7 items-center justify-center rounded-xl bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-200 shadow-md border border-gray-200 dark:border-gray-700 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-          aria-label="Scroll tabs left"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-      )}
-
-      {/* Scroll Right Button */}
-      {canScrollRight && (
-        <button
-          type="button"
-          onClick={() => handleScroll('right')}
-          className="hidden md:flex absolute right-1 top-1/2 -translate-y-1/2 z-10 h-7 w-7 items-center justify-center rounded-xl bg-white/95 dark:bg-[#16162a]/95 text-gray-700 dark:text-gray-200 shadow-md border border-gray-200 dark:border-gray-700 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-          aria-label="Scroll tabs right"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      )}
-
-      {/* Tabs Container — Single-Row Perfectly Aligned with Smooth Scroll */}
-      <div
-        ref={scrollContainerRef}
-        id="settings-tab-bar"
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none touch-pan-x py-0.5 scroll-smooth"
-      >
+    <div className="relative w-full bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-800 rounded-2xl p-1.5 shadow-xs mb-6">
+      <HorizontalScrollTabs id="settings-tab-bar" className="py-0.5" activeTrigger={activeTab}>
         {TABS.map((tab) => {
           const { id, label, icon: Icon } = tab;
           const isActive = activeTab === id;
@@ -188,7 +127,7 @@ export function SettingsTabBar({ activeTab, setActiveTab }: SettingsTabBarProps)
             </button>
           );
         })}
-      </div>
+      </HorizontalScrollTabs>
     </div>
   );
 }

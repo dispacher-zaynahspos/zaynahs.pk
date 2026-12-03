@@ -18,6 +18,7 @@ import {
 } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
+import { useSettings } from '@/lib/hooks/useSettings';
 import { toast } from 'sonner';
 import type { Order } from '@/lib/types';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
@@ -55,8 +56,10 @@ export default function OrderResultCard({
   currencySymbol: string;
   storeName?: string;
 }) {
+  const { settings } = useSettings();
   const [copied, setCopied] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   // Real-time live courier tracking (Edge-cached & 5-minute browser cache, 0 extra DB/Vercel load)
   const trackingNumber = order.tracking_number || null;
@@ -97,7 +100,9 @@ export default function OrderResultCard({
     }
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
     try {
       const notesLines = (order.notes || '').split('\n');
       const getField = (prefix: string) => {
@@ -105,12 +110,17 @@ export default function OrderResultCard({
         return hit ? hit.slice(prefix.length).trim() : '';
       };
       const contact = getField('contact:');
-      downloadOrderReceiptPdf({
+      const orderNote = getField('notes:') || getField('note:');
+      await downloadOrderReceiptPdf({
         orderNumber: order.order_number,
         createdAt: order.created_at,
-        storeName: storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store',
+        storeName: storeName || settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store',
         storeUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
-        currencySymbol: currencySymbol || 'Rs.',
+        logoUrl: settings?.logo_url || settings?.favicon_url || undefined,
+        accentColor: settings?.header_top_bar_bg || undefined,
+        supportPhone: settings?.whatsapp_number || settings?.header_top_bar_phone || undefined,
+        supportEmail: settings?.header_top_bar_email || undefined,
+        currencySymbol: currencySymbol || settings?.currency_symbol || 'Rs.',
         customerName: order.customer_name || undefined,
         phone: order.customer_phone || undefined,
         email: contact.includes('@') ? contact : undefined,
@@ -120,6 +130,10 @@ export default function OrderResultCard({
         postalCode: getField('postal:') || undefined,
         paymentMethodName: getField('payment method:') || 'Cash on Delivery',
         shippingMethodName: order.shipping_method_name || 'Standard Delivery',
+        orderStatus: formatStatusLabel(order.status),
+        trackingNumber: trackingNumber || undefined,
+        trackingUrl: activeTrackingUrl || undefined,
+        orderNote: orderNote || undefined,
         subtotal: order.subtotal ?? order.total,
         discountAmount: order.discount_amount ?? 0,
         shippingCost: order.shipping_amount ?? 0,
@@ -130,6 +144,8 @@ export default function OrderResultCard({
       toast.success('Order receipt PDF downloaded');
     } catch {
       toast.error('Could not generate PDF receipt');
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -438,10 +454,11 @@ export default function OrderResultCard({
         <button
           type="button"
           onClick={handleDownloadPdf}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 transition-colors cursor-pointer"
+          disabled={downloadingPdf}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 transition-colors cursor-pointer disabled:opacity-60"
         >
           <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>Download Receipt (PDF)</span>
+          <span>{downloadingPdf ? 'Preparing PDF...' : 'Download Receipt (PDF)'}</span>
         </button>
 
         <Link

@@ -37,6 +37,7 @@ interface CartSuccessViewProps {
 
 export default function CartSuccessView({ placedOrder, settings, onContinueShopping }: CartSuccessViewProps) {
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   if (!placedOrder) return null;
 
@@ -83,13 +84,19 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
 
   const itemCount = placedOrder.items.reduce((acc, item) => acc + item.quantity, 0);
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
     try {
-      downloadOrderReceiptPdf({
+      await downloadOrderReceiptPdf({
         orderNumber: placedOrder.orderNumber,
         createdAt: placedOrder.createdAt,
         storeName: settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store',
         storeUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+        logoUrl: settings.logo_url || settings.favicon_url || undefined,
+        accentColor: settings.header_top_bar_bg || undefined,
+        supportPhone: settings.floating_whatsapp_number || settings.whatsapp_number || settings.header_top_bar_phone || undefined,
+        supportEmail: settings.header_top_bar_email || undefined,
         currencySymbol: settings.currency_symbol || 'Rs.',
         customerName: placedOrder.customerName,
         phone: placedOrder.phone,
@@ -100,6 +107,7 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
         postalCode: placedOrder.postalCode,
         paymentMethodName: placedOrder.paymentMethodName,
         shippingMethodName: placedOrder.shippingMethodName,
+        orderStatus: 'Confirmed',
         subtotal: placedOrder.subtotal,
         discountAmount: placedOrder.discountAmount,
         shippingCost: placedOrder.shippingCost,
@@ -110,6 +118,8 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
       toast.success('Order receipt PDF downloaded');
     } catch {
       toast.error('Could not generate PDF receipt');
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -173,11 +183,12 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
             <button
               type="button"
               onClick={handleDownloadPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500 text-xs font-bold text-gray-800 dark:text-gray-200 shadow-xs transition-all cursor-pointer active:scale-95"
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500 text-xs font-bold text-gray-800 dark:text-gray-200 shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-60"
               title="Download Order Receipt (PDF)"
             >
               <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Download PDF Receipt</span>
+              <span>{downloadingPdf ? 'Preparing PDF...' : 'Download PDF Receipt'}</span>
             </button>
           </div>
         </section>

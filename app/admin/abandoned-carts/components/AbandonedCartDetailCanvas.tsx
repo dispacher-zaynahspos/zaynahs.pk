@@ -33,6 +33,7 @@ import { toast } from 'sonner';
 import { AbandonedCart } from './AbandonedCartTypes';
 import AbandonedCartEditor from './AbandonedCartEditor';
 import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
+import { AdminCustomerInfoBody } from '@/components/admin/shared/AdminCustomerInfoBody';
 
 interface AbandonedCartDetailCanvasProps {
   cart: AbandonedCart;
@@ -1239,98 +1240,19 @@ export default function AbandonedCartDetailCanvas({
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-4 text-[13px]">
-                    <div className="font-semibold text-gray-900 dark:text-white text-[13.5px]">
-                      {cart.customerName || 'Anonymous Shopper'}
-                    </div>
-
-                    <div>
-                      <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">
-                        Contact information
-                      </div>
-                      {cart.customerPhone ? (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 text-emerald-900 dark:text-emerald-200 font-mono font-semibold text-[12.5px]">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                              <span>{cart.customerPhone}</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyValue('phone', cart.customerPhone || '', 'Phone')}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-[11px] font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
-                            >
-                              {copiedKey === 'phone' ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                              <span>Copy</span>
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 mt-2">
-                            <a
-                              href={`tel:${cleanWhatsAppPhone(cart.customerPhone) ? `+${cleanWhatsAppPhone(cart.customerPhone)}` : cart.customerPhone}`}
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-800 dark:text-gray-200 hover:bg-slate-200 dark:hover:bg-gray-700 text-[12px] font-semibold border border-slate-200 dark:border-gray-700"
-                            >
-                              Call
-                            </a>
-                            <a
-                              href={whatsappUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-[12px] font-semibold border border-emerald-200 dark:border-emerald-900/50"
-                            >
-                              WhatsApp
-                            </a>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="text-gray-500 italic text-xs">No phone</div>
-                      )}
-
-                      {cart.customerEmail && (
-                        <div className="mt-2.5 flex items-center justify-between gap-2 min-w-0">
-                          <a
-                            href={emailUrl}
-                            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-xs text-[#2c6ecb] dark:text-blue-300 hover:underline truncate font-semibold"
-                            title="Email customer"
-                          >
-                            {cart.customerEmail}
-                          </a>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyValue('email', cart.customerEmail || '', 'Email')}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-[11px] font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
-                            >
-                              {copiedKey === 'email' ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
-                              <span>Copy</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <hr className="border-t border-gray-200 dark:border-gray-800 my-2" />
-
-                    <div>
-                      <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">
-                        Shipping address
-                      </div>
-                      {cart.customerAddress || cart.customerCity ? (
-                        <div className="p-2.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-800/40 text-xs text-gray-700 dark:text-gray-300 leading-relaxed space-y-1">
-                          {cart.customerAddress && <div className="font-medium text-gray-800 dark:text-gray-200">{cart.customerAddress}</div>}
-                          {cart.customerApartment && <div>{cart.customerApartment}</div>}
-                          {(cart.customerCity || cart.customerPostalCode) && (
-                            <div className="pt-0.5">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100/90 dark:bg-sky-900/45 border border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-100 font-bold text-[11.5px]">
-                                {cart.customerCity} {cart.customerPostalCode}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-gray-500 italic">No address entered yet</span>
-                      )}
-                    </div>
-                  </div>
+                  <AdminCustomerInfoBody
+                    customerName={cart.customerName}
+                    phone={cart.customerPhone}
+                    whatsappHref={whatsappUrl}
+                    email={cart.customerEmail}
+                    address={cart.customerAddress}
+                    apartment={cart.customerApartment}
+                    city={cart.customerCity}
+                    postalCode={cart.customerPostalCode}
+                    emptyNameFallback="Anonymous Shopper"
+                    emptyAddressFallback="No address entered yet"
+                    showBillingAddress
+                  />
                 )}
               </div>
             </div>
