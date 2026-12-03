@@ -3,6 +3,8 @@
 import { useTransition } from 'react';
 import { toast } from 'sonner';
 import type { useTrashConsoleFilters } from './useTrashConsoleFilters';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import { Product, Category, Review, Order, WhatsAppSubscriber, EmailSubscriber, SizeGuide, VariantPreset } from '@/lib/types';
 import { restoreProduct, hardDeleteProduct } from '@/lib/services/products/trash';
 import { restoreCategory, hardDeleteCategory } from '@/lib/services/categories';
@@ -100,6 +102,8 @@ export function useTrashConsoleActions({
         } else if (type === 'orders') {
           await restoreOrder(id);
           setOrders(prev => prev.filter(o => o.id !== id));
+          invalidateOrdersCache();
+          notifyAdminCountsChanged();
           toast.success('Order restored successfully');
         } else if (type === 'customers') {
           await restoreCustomer(id);
@@ -113,6 +117,7 @@ export function useTrashConsoleActions({
           if (extraInfo?.leadType === 'whatsapp') {
             await restoreWhatsAppSubscriber(id);
             setWhatsappSubscribers(prev => prev.filter(s => s.id !== id));
+            notifyAdminCountsChanged();
           } else {
             await restoreEmailSubscriber(id);
             setEmailSubscribers(prev => prev.filter(s => s.id !== id));
@@ -156,6 +161,8 @@ export function useTrashConsoleActions({
         } else if (type === 'orders') {
           await hardDeleteOrder(id);
           setOrders(prev => prev.filter(o => o.id !== id));
+          invalidateOrdersCache();
+          notifyAdminCountsChanged();
           toast.success('Order permanently deleted');
         } else if (type === 'customers') {
           await hardDeleteCustomer(id);
@@ -169,6 +176,7 @@ export function useTrashConsoleActions({
           if (extraInfo?.leadType === 'whatsapp') {
             await hardDeleteWhatsAppSubscriber(id);
             setWhatsappSubscribers(prev => prev.filter(s => s.id !== id));
+            notifyAdminCountsChanged();
           } else {
             await hardDeleteEmailSubscriber(id);
             setEmailSubscribers(prev => prev.filter(s => s.id !== id));

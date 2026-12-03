@@ -7,6 +7,8 @@ import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { formatPrice } from '@/lib/utils/whatsapp';
 import { StoreSettings } from '@/lib/types';
 import { AbandonedCart } from '../components';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 
 const ABANDONED_CACHE_KEY = 'admin_abandoned_carts_cache_v1';
 const ABANDONED_FILTERS_KEY = 'admin_abandoned_carts_filters_v1';
@@ -296,6 +298,7 @@ export function useAbandonedCartsData() {
         return next;
       });
       if (selectedCartId === id) setSelectedCartId(null);
+      notifyAdminCountsChanged();
       toast.success('Cart removed successfully');
     } catch {
       toast.error('Failed to delete cart');
@@ -500,6 +503,7 @@ export function useAbandonedCartsData() {
         setSelectedCartId(null);
       }
       setSelectedIds([]);
+      notifyAdminCountsChanged();
       toast.success('Selected carts deleted permanently');
     } catch {
       toast.error('Failed to delete selected carts');
@@ -537,6 +541,7 @@ export function useAbandonedCartsData() {
       }
       setSelectedIds([]);
       setSelectedCartId(null);
+      notifyAdminCountsChanged();
       toast.success(anonymousOnly ? 'Anonymous carts permanently cleared' : 'All abandoned carts cleared');
     } catch {
       toast.error('Failed to clear carts');
@@ -571,6 +576,8 @@ export function useAbandonedCartsData() {
         data.skippedItems && data.skippedItems.length > 0
           ? ` (skipped out-of-stock: ${data.skippedItems.join(', ')})`
           : '';
+      invalidateOrdersCache();
+      notifyAdminCountsChanged();
       toast.success(`Order ${orderNo} created from cart${skipped}`);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to convert cart to order');

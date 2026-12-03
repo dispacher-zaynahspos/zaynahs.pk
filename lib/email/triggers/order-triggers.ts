@@ -1,7 +1,8 @@
-import { getSettings } from '@/lib/services/settings';
+import { getAdminSettings } from '@/lib/services/settings';
 import { getProductById } from '@/lib/services/products';
 import { updateOrderDetails } from '@/lib/services/orders';
 import { sendTemplatedEmail } from '../sendTemplatedEmail';
+import { getAdminNotificationEmail } from './adminEmail';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { CartItem, Order } from '@/lib/types';
 
@@ -19,11 +20,6 @@ interface TriggerCustomer {
   name?: string;
   phone?: string;
   [key: string]: unknown;
-}
-
-async function getAdminEmail(): Promise<string> {
-  const settings = await getSettings();
-  return settings.admin_notification_email || settings.smtp_email || '';
 }
 
 // 5. Order Placed (checkout success) trigger
@@ -79,7 +75,7 @@ export async function onOrderPlaced(order: TriggerOrder, customer: TriggerCustom
 // 6. Admin notification on new order
 export async function notifyAdminNewOrder(order: TriggerOrder, customer: TriggerCustomer) {
   try {
-    const adminEmail = await getAdminEmail();
+    const adminEmail = await getAdminNotificationEmail();
     if (adminEmail) {
       await sendTemplatedEmail('admin_new_order', adminEmail, { order: order as unknown as Parameters<typeof sendTemplatedEmail>[2]["order"], customer });
     }
@@ -164,7 +160,7 @@ export async function onOrderStatusChange(order: TriggerOrder, customer: Trigger
 // 8. Admin alert when order is cancelled
 export async function notifyAdminOrderCancelled(order: TriggerOrder, customer: TriggerCustomer) {
   try {
-    const adminEmail = await getAdminEmail();
+    const adminEmail = await getAdminNotificationEmail();
     if (adminEmail) {
       await sendTemplatedEmail('admin_order_cancelled', adminEmail, { order: order as unknown as Parameters<typeof sendTemplatedEmail>[2]["order"], customer });
     }
@@ -176,9 +172,9 @@ export async function notifyAdminOrderCancelled(order: TriggerOrder, customer: T
 // 9. Low stock check and alert trigger
 export async function checkLowStock(items: CartItem[]) {
   try {
-    const settings = await getSettings();
+    const settings = await getAdminSettings();
     const globalThreshold = settings.low_stock_threshold ?? 5;
-    const adminEmail = await getAdminEmail();
+    const adminEmail = await getAdminNotificationEmail();
 
     if (!adminEmail) return;
 

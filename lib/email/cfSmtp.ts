@@ -39,8 +39,21 @@ let cachedConnect: CfSocketsModule['connect'] | null | undefined;
 async function getCfConnect(): Promise<CfSocketsModule['connect'] | null> {
   if (cachedConnect !== undefined) return cachedConnect;
   try {
-    const dynamicImport = new Function('m', 'return import(m)') as (m: string) => Promise<CfSocketsModule>;
-    const mod = await dynamicImport('cloudflare:sockets');
+    // 1. Node-compat builtin lookup (zero eval/unsafe-eval; works cleanly in workerd `nodejs_compat`)
+    const proc = typeof process !== 'undefined'
+      ? (process as unknown as { getBuiltinModule?: (id: string) => unknown })
+      : undefined;
+    if (typeof proc?.getBuiltinModule === 'function') {
+      const builtin = proc.getBuiltinModule('cloudflare:sockets') as CfSocketsModule | undefined;
+      if (typeof builtin?.connect === 'function') {
+        cachedConnect = builtin.connect;
+        return cachedConnect;
+      }
+    }
+
+    // 2. Native ESM dynamic import (no `new Function`, so Cloudflare Workers without `unsafe-eval` won't throw EvalError)
+    const modId = ['cloudflare', 'sockets'].join(':');
+    const mod = (await import(/* webpackIgnore: true */ modId)) as CfSocketsModule;
     cachedConnect = typeof mod?.connect === 'function' ? mod.connect : null;
   } catch {
     cachedConnect = null;

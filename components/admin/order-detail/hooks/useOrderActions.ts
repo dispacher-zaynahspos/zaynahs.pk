@@ -6,6 +6,8 @@ import { Order, StatusLogItem } from '@/lib/types';
 import { updateOrderDetailsSafe, deleteOrderSafe, setPaymentStatusSafe, setFulfillmentStatusSafe } from '@/lib/services/orders';
 import { useConfirm } from '@/components/admin/shared/AdminConfirmProvider';
 import { toast } from 'sonner';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 
 export function useOrderActions(
   order: Order,
@@ -52,6 +54,8 @@ export function useOrderActions(
       });
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
+      notifyAdminCountsChanged();
       toast.success(`Order status updated to ${newStatus}`);
       router.refresh();
     } catch (error) {
@@ -69,6 +73,8 @@ export function useOrderActions(
       const result = await setPaymentStatusSafe(order.id, paymentStatus);
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
+      notifyAdminCountsChanged();
       toast.success(`Payment marked ${paymentStatus}`);
       router.refresh();
     } catch (error) {
@@ -85,6 +91,8 @@ export function useOrderActions(
       const result = await setFulfillmentStatusSafe(order.id, fulfillmentStatus);
       if (!result.success) throw new Error(result.error);
       setOrder(result.data);
+      invalidateOrdersCache();
+      notifyAdminCountsChanged();
       toast.success(`Order marked ${fulfillmentStatus}`);
       router.refresh();
     } catch (error) {
@@ -107,6 +115,8 @@ export function useOrderActions(
       setIsUpdating(true);
       const result = await deleteOrderSafe(order.id);
       if (!result.success) throw new Error(result.error);
+      invalidateOrdersCache();
+      notifyAdminCountsChanged();
       toast.success('Order moved to trash');
       router.push('/admin/orders');
     } catch (error) {
@@ -153,6 +163,8 @@ export function useOrderActions(
         });
         if (!result.success) throw new Error(result.error);
         setOrder(result.data);
+        invalidateOrdersCache();
+        notifyAdminCountsChanged();
         toast.success(`Shipment cancelled: ${data.message}`);
         router.refresh();
       } else {

@@ -15,6 +15,7 @@ import { AdminMobileBottomBar } from '@/components/admin/layout/AdminMobileBotto
 import { AdminHeader } from '@/components/admin/layout/AdminHeader';
 import { AdminCommandPalette } from '@/components/admin/layout/AdminCommandPalette';
 import { resetBodyScrollLock } from '@/lib/hooks/useBodyScrollLock';
+import { subscribeAdminCountsRefresh } from '@/lib/utils/adminCountsSync';
 
 function AdminLayoutContent({
   children,
@@ -136,70 +137,110 @@ function AdminLayoutContent({
     };
   }, []);
 
-  // 📊 Today's counts for sidebar/bottom tab badges
+  // 📊 Live Today's counts for header, sidebar, mobile tab bar & command palette
   const [todayCounts, setTodayCounts] = useState<Record<string, number>>({});
   const [aiEnabled, setAiEnabled] = useState(false);
 
-  useEffect(() => {
-    // PKT (UTC+5) start-of-day so the header badge matches the Orders list/stats.
-    const startISO = pktStartISO();
+  const fetchTodayCounts = useCallback(async () => {
+    try {
+      const startISO = pktStartISO();
+      const sb = createClient();
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return;
 
-    async function fetchTodayCounts() {
-      try {
-        const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session) return;
-
-        const [ordersRes, pendingRes, leadsRes, cartsRes, pendingCartsRes, settingsFetch] =
-          await Promise.all([
-            supabase
-              .from('orders')
-              .select('id', { count: 'exact', head: true })
-              .gte('created_at', startISO)
-              .is('deleted_at', null)
-              .neq('status', 'trash'),
-            supabase
-              .from('orders')
-              .select('id', { count: 'exact', head: true })
-              .gte('created_at', startISO)
-              .is('deleted_at', null)
-              .neq('status', 'trash')
-              .in('status', ['pending', 'placed']),
-            supabase
-              .from('whatsapp_subscribers')
-              .select('id', { count: 'exact', head: true })
-              .gte('created_at', startISO),
-            supabase
-              .from('abandoned_carts')
-              .select('id', { count: 'exact', head: true })
-              .gte('last_activity', startISO),
-            supabase
-              .from('abandoned_carts')
-              .select('id', { count: 'exact', head: true })
-              .gte('last_activity', startISO)
-              .eq('email_sent', false)
-              .eq('order_placed', false),
-            fetch('/api/ai-check')
-              .then((r) => r.json())
-              .catch(() => ({ ai_enabled: false })),
-          ]);
-        setTodayCounts({
-          orders: ordersRes?.count ?? 0,
-          pending: pendingRes?.count ?? 0,
-          leads: leadsRes?.count ?? 0,
-          carts: cartsRes?.count ?? 0,
-          pendingCarts: pendingCartsRes?.count ?? 0,
-        });
-        setAiEnabled(settingsFetch?.ai_enabled || false);
-      } catch (err) {
-        console.warn(
-          'Network issue while fetching admin badges (connection closed or blocked). Retrying next time...',
-          err
-        );
-      }
+      const [ordersRes, pendingRes, leadsRes, cartsRes, pendingCartsRes, settingsFetch] =
+        await Promise.all([
+          sb
+            .from('orders')
+            .select('id', { count: 'exact', head: true })
+            .gte('created_at', startISO)
+            .is('deleted_at', null)
+            .not('status', 'in', '("trash","deleted")'),
+          sb
+            .from('orders')
+            .select('id', { count: 'exact', head: true })
+            .gte('created_at', startISO)
+            .is('deleted_at', null)
+            .not('status', 'in', '("trash","deleted")')
+            .in('status', ['pending', 'placed']),
+          sb
+            .from('whatsapp_subscribers')
+            .select('id', { count: 'exact', head: true })
+            .gte('created_at', startISO)
+            .is('deleted_at', null),
+          sb
+            .from('abandoned_carts')
+            .select('id', { count: 'exact', head: true })
+            .gte('last_activity', startISO),
+          sb
+            .from('abandoned_carts')
+            .select('id', { count: 'exact', head: true })
+            .gte('last_activity', startISO)
+            .eq('email_sent', false)
+            .eq('order_placed', false),
+          fetch('/api/ai-check')
+            .then((r) => r.json())
+            .catch(() => ({ ai_enabled: false })),
+        ]);
+      setTodayCounts({
+        orders: ordersRes?.count ?? 0,
+        pending: pendingRes?.count ?? 0,
+        leads: leadsRes?.count ?? 0,
+        carts: cartsRes?.count ?? 0,
+        pendingCarts: pendingCartsRes?.count ?? 0,
+      });
+      setAiEnabled(settingsFetch?.ai_enabled || false);
+    } catch (err) {
+      console.warn(
+        'Network issue while fetching admin badges (connection closed or blocked). Retrying next time...',
+        err
+      );
     }
-    fetchTodayCounts();
   }, []);
+
+  // Re-fetch on route navigation (e.g. /admin/orders <-> /admin/trash) and initial mount
+  useEffect(() => {
+    fetchTodayCounts();
+  }, [fetchTodayCounts, pathname]);
+
+  // Keep header/sidebar badges live across mutations (delete/trash/restore/status) & realtime DB events
+  useEffect(() => {
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        fetchTodayCounts();
+      }, 150);
+    };
+
+    const unsubEvents = subscribeAdminCountsRefresh(() => {
+      fetchTodayCounts();
+    });
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        scheduleRefresh();
+      }
+    };
+    window.addEventListener('focus', scheduleRefresh);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    const sb = createClient();
+    const channel = sb
+      .channel('admin-live-counts')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'abandoned_carts' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'whatsapp_subscribers' }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      unsubEvents();
+      window.removeEventListener('focus', scheduleRefresh);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      sb.removeChannel(channel);
+    };
+  }, [fetchTodayCounts]);
 
   const handleLogout = async () => {
     try {

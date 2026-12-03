@@ -1,6 +1,8 @@
 'use client';
 
 import { toast } from 'sonner';
+import { invalidateOrdersCache } from '@/components/admin/order-log/ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import { Product, Category, Review, Order, WhatsAppSubscriber, EmailSubscriber, SizeGuide, VariantPreset } from '@/lib/types';
 import { TrashedMedia } from '@/lib/services/media';
 import type { TrashedCustomer } from '@/lib/services/customers';
@@ -118,6 +120,10 @@ export function useTrashConsoleBulkActions({
           setVariantPresets(prev => prev.filter(vp => !idsToRestore.includes(vp.id)));
         }
         filters.setSelectedIds([]);
+        if (filters.activeTab === 'orders' || filters.activeTab === 'leads') {
+          if (filters.activeTab === 'orders') invalidateOrdersCache();
+          notifyAdminCountsChanged();
+        }
         toast.success(`Restored ${idsToRestore.length} item(s) successfully`);
       } catch (error) {
         console.error('Bulk restore failed:', error);
@@ -168,6 +174,10 @@ export function useTrashConsoleBulkActions({
         }
         filters.setSelectedIds([]);
         setConfirmBulkDelete(false);
+        if (filters.activeTab === 'orders' || filters.activeTab === 'leads') {
+          if (filters.activeTab === 'orders') invalidateOrdersCache();
+          notifyAdminCountsChanged();
+        }
         toast.success(`Permanently deleted ${idsToDelete.length} item(s)`);
       } catch (error) {
         console.error('Bulk permanent delete failed:', error);
@@ -219,6 +229,10 @@ export function useTrashConsoleBulkActions({
         }
         filters.setSelectedIds((prev: string[]) => prev.filter(id => !idsToDelete.includes(id)));
         setConfirmEmptyTab(false);
+        if (filters.activeTab === 'orders' || filters.activeTab === 'leads') {
+          if (filters.activeTab === 'orders') invalidateOrdersCache();
+          notifyAdminCountsChanged();
+        }
         toast.success(`Emptied all items in ${filters.activeTab.replace('_', ' ')}`);
       } catch (error) {
         console.error('Empty tab failed:', error);
@@ -255,6 +269,8 @@ export function useTrashConsoleBulkActions({
         setVariantPresets([]);
         filters.setSelectedIds([]);
         setConfirmEmptyCompleteTrash(false);
+        invalidateOrdersCache();
+        notifyAdminCountsChanged();
         toast.success('Emptied complete trash console');
       } catch (error) {
         console.error('Empty complete trash failed:', error);

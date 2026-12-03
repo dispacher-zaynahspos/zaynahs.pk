@@ -1,11 +1,7 @@
 import { getSettings } from '@/lib/services/settings';
 import { sendTemplatedEmail } from '../sendTemplatedEmail';
+import { getAdminNotificationEmail } from './adminEmail';
 import { getSiteUrl } from '@/lib/site-url-server';
-
-async function getAdminEmail(): Promise<string> {
-  const settings = await getSettings();
-  return settings.admin_notification_email || settings.smtp_email || '';
-}
 
 // 1. Welcome template trigger
 export async function onUserRegister(user: { name?: string; email: string }) {
@@ -20,7 +16,7 @@ export async function onUserRegister(user: { name?: string; email: string }) {
 // 2. Admin notification on new customer
 export async function notifyAdminNewCustomer(user: { name?: string; email: string }) {
   try {
-    const adminEmail = await getAdminEmail();
+    const adminEmail = await getAdminNotificationEmail();
     if (adminEmail) {
       await sendTemplatedEmail('admin_new_customer', adminEmail, { customer: user });
     }

@@ -1,0 +1,174 @@
+'use client';
+
+import React from 'react';
+
+interface StructuredNotesListProps {
+  notes?: string | null;
+}
+
+interface FieldTone {
+  rowClass: string;
+  labelClass: string;
+  valueClass: string;
+  dotClass: string;
+  type: 'address' | 'city' | 'phone' | 'email' | 'payment' | 'coords' | 'note' | 'default';
+}
+
+function getFieldTone(rawLabel: string): FieldTone {
+  const key = rawLabel.toLowerCase().trim();
+  if (key.includes('address') || key.includes('apt') || key.includes('suite')) {
+    return {
+      type: 'address',
+      rowClass: 'bg-indigo-50/60 dark:bg-indigo-950/25 border-indigo-200/70 dark:border-indigo-800/40',
+      labelClass: 'text-indigo-700 dark:text-indigo-300',
+      valueClass: 'text-gray-900 dark:text-gray-100 font-medium',
+      dotClass: 'bg-indigo-500',
+    };
+  }
+  if (key === 'city') {
+    return {
+      type: 'city',
+      rowClass: 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200/80 dark:border-sky-800/50',
+      labelClass: 'text-sky-700 dark:text-sky-300',
+      valueClass: 'text-sky-900 dark:text-sky-100 font-bold',
+      dotClass: 'bg-sky-500',
+    };
+  }
+  if (key.includes('phone') || key.includes('whatsapp') || key.includes('mobile')) {
+    return {
+      type: 'phone',
+      rowClass: 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/45',
+      labelClass: 'text-emerald-700 dark:text-emerald-300',
+      valueClass: 'text-emerald-900 dark:text-emerald-100 font-semibold font-mono',
+      dotClass: 'bg-emerald-500',
+    };
+  }
+  if (key === 'contact' || key.includes('email')) {
+    return {
+      type: 'email',
+      rowClass: 'bg-blue-50/75 dark:bg-blue-950/30 border-blue-200/80 dark:border-blue-800/50',
+      labelClass: 'text-blue-700 dark:text-blue-300',
+      valueClass: 'text-[#2c6ecb] dark:text-blue-300 font-semibold',
+      dotClass: 'bg-blue-500',
+    };
+  }
+  if (key.includes('payment')) {
+    return {
+      type: 'payment',
+      rowClass: 'bg-amber-50/85 dark:bg-amber-950/30 border-amber-200/90 dark:border-amber-800/50',
+      labelClass: 'text-amber-800 dark:text-amber-300',
+      valueClass: 'text-amber-950 dark:text-amber-100 font-bold',
+      dotClass: 'bg-amber-500',
+    };
+  }
+  if (key.includes('postal') || key.includes('coord') || key.includes('gps')) {
+    return {
+      type: 'coords',
+      rowClass: 'bg-violet-50/70 dark:bg-violet-950/25 border-violet-200/80 dark:border-violet-800/45',
+      labelClass: 'text-violet-700 dark:text-violet-300',
+      valueClass: 'text-violet-900 dark:text-violet-100 font-mono font-medium',
+      dotClass: 'bg-violet-500',
+    };
+  }
+  return {
+    type: 'default',
+    rowClass: 'bg-slate-50/80 dark:bg-slate-900/50 border-slate-200/80 dark:border-slate-700/60',
+    labelClass: 'text-slate-700 dark:text-slate-300',
+    valueClass: 'text-gray-800 dark:text-gray-200 font-medium',
+    dotClass: 'bg-slate-400',
+  };
+}
+
+/**
+ * Shared color-coded renderer for structured order/cart notes.
+ * Highlights customer instructions in blue and color-codes Address, City,
+ * Phone, Contact/Email, Postal/GPS, and Payment Method for instant scannability.
+ */
+export function StructuredNotesList({ notes }: StructuredNotesListProps) {
+  if (!notes || !notes.trim()) {
+    return <p className="text-xs text-gray-500 dark:text-gray-400 italic">No notes</p>;
+  }
+
+  const lines = notes.split('\n').map((l) => l.trim()).filter(Boolean);
+  const customerNotes: string[] = [];
+  const structuredLines: Array<{ label: string; value: string } | { raw: string }> = [];
+
+  for (const line of lines) {
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0) {
+      const label = line.substring(0, colonIdx).trim();
+      const value = line.substring(colonIdx + 1).trim();
+      if (label.toLowerCase() === 'notes' || label.toLowerCase() === 'note') {
+        if (value) customerNotes.push(value);
+      } else {
+        structuredLines.push({ label, value });
+      }
+    } else {
+      customerNotes.push(line);
+    }
+  }
+
+  return (
+    <div className="space-y-2 text-xs min-w-0 max-w-full overflow-hidden break-words [overflow-wrap:anywhere]">
+      {customerNotes.length > 0 && (
+        <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/35 border border-blue-200/90 dark:border-blue-800/60 text-blue-800 dark:text-blue-200 min-w-0 shadow-2xs">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 mb-1 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
+            <span>Customer / Note</span>
+          </div>
+          <p className="font-semibold text-xs leading-relaxed break-words [overflow-wrap:anywhere]">
+            {customerNotes.join(' · ')}
+          </p>
+        </div>
+      )}
+
+      {structuredLines.length > 0 && (
+        <div className="space-y-1.5 pt-0.5 min-w-0">
+          {structuredLines.map((entry, idx) => {
+            if (!('label' in entry)) return null;
+            const tone = getFieldTone(entry.label);
+            const cleanVal = entry.value;
+            return (
+              <div
+                key={idx}
+                className={`flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 px-2.5 py-1.5 rounded-lg border text-[12px] min-w-0 ${tone.rowClass}`}
+              >
+                <span className={`inline-flex items-center gap-1.5 font-bold shrink-0 text-[11px] ${tone.labelClass}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone.dotClass}`} />
+                  <span>{entry.label}:</span>
+                </span>
+                {tone.type === 'phone' && cleanVal ? (
+                  <a
+                    href={`tel:${cleanVal.replace(/[\s\-\(\)]/g, '')}`}
+                    className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                  >
+                    {cleanVal}
+                  </a>
+                ) : tone.type === 'email' && cleanVal && cleanVal.includes('@') ? (
+                  <a
+                    href={`mailto:${cleanVal}`}
+                    className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] hover:underline ${tone.valueClass}`}
+                  >
+                    {cleanVal}
+                  </a>
+                ) : tone.type === 'payment' ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-100/90 dark:bg-amber-900/50 border border-amber-300/70 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 font-bold text-[11px]">
+                    {cleanVal}
+                  </span>
+                ) : tone.type === 'city' ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100/90 dark:bg-sky-900/50 border border-sky-300/70 dark:border-sky-700/60 text-sky-900 dark:text-sky-100 font-bold text-[11px]">
+                    {cleanVal}
+                  </span>
+                ) : (
+                  <span className={`break-all [overflow-wrap:anywhere] min-w-0 text-[11.5px] ${tone.valueClass}`}>
+                    {cleanVal}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

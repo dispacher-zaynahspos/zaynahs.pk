@@ -8,6 +8,7 @@ import { getWhatsAppSubscribers, getEmailSubscribers } from '@/lib/services/sect
 import { WhatsAppSubscriber, EmailSubscriber } from '@/lib/types';
 import { toast } from 'sonner';
 import { useAdminTab } from '@/lib/hooks/useAdminTab';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 import { LeadsStatsGrid, WhatsAppLeadsTab, EmailSubscribersTab } from './components';
 
 type ActiveTab = 'whatsapp' | 'email';
@@ -121,6 +122,7 @@ function AdminLeadsPageInner() {
       const { deleteWhatsAppSubscriber } = await import('@/lib/services/sections');
       await deleteWhatsAppSubscriber(id);
       setLeads(prev => prev.filter(l => l.id !== id));
+      notifyAdminCountsChanged();
       toast.success('WhatsApp lead moved to Trash');
     } catch {
       toast.error('Failed to move WhatsApp lead to Trash');

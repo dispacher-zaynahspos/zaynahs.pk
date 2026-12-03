@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { updateOrderStatusSafe, deleteOrderSafe } from '@/lib/services/orders';
 import { toast } from 'sonner';
 import { invalidateOrdersCache } from '../ordersCache';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 
 export function useOrderLogBulkActions(
   selectedOrderIds: string[],
@@ -49,6 +50,7 @@ export function useOrderLogBulkActions(
       await Promise.all(updates);
       toast.success(successMsg);
       invalidateOrdersCache(); // Bust memory cache so next fetch reflects new data
+      notifyAdminCountsChanged();
     } catch (err) {
       console.error(err);
       toast.error('Failed to update orders — please refresh');
@@ -93,6 +95,7 @@ export function useOrderLogBulkActions(
       await Promise.all(selectedOrderIds.map(id => updateOrderStatusSafe(id, 'cancelled')));
       toast.success(`Cancelled ${selectedOrderIds.length} order(s)`);
       invalidateOrdersCache();
+      notifyAdminCountsChanged();
     } catch (err) {
       console.error(err);
       toast.error('Some orders failed to cancel — please refresh');
@@ -117,6 +120,7 @@ export function useOrderLogBulkActions(
       await Promise.all(selectedOrderIds.map(id => deleteOrderSafe(id)));
       toast.success(`Moved ${selectedOrderIds.length} order(s) to trash`);
       invalidateOrdersCache();
+      notifyAdminCountsChanged();
     } catch (err) {
       console.error(err);
       toast.error('Some orders failed to trash — please refresh');

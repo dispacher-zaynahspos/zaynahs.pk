@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { getEmailTemplate } from '@/lib/services/emailTemplates';
-import { getSettings } from '@/lib/services/settings';
+import { getAdminSettings } from '@/lib/services/settings';
+import { getAdminNotificationEmail } from '@/lib/email/triggers/adminEmail';
 import { buildVariables, replaceVariables, renderOrderItemsTable } from '@/lib/email/variables';
 import { getDefaultTemplate } from '@/lib/email/defaults/getDefaultTemplate';
 import { sendEmail } from '@/lib/email/sendEmail';
@@ -115,13 +116,13 @@ export async function POST(
     if (subject === undefined) subject = template.subject;
     if (customHtml === undefined && !isDefaultMode) customHtml = template.custom_html;
 
-    const settings = await getSettings();
+    const settings = await getAdminSettings();
     const siteUrl = settings.store_url || await getSiteUrl(settings);
     const dynamicResetLink = `${siteUrl.replace(/\/$/, '')}/reset-password?token=mock_token_123`;
     const mergedData = { ...mockData, settings, resetLink: dynamicResetLink };
 
     // Resolve destination (admin notification email or smtp email)
-    const to = settings.admin_notification_email || settings.smtp_email;
+    const to = await getAdminNotificationEmail();
     if (!to) {
       return NextResponse.json({ success: false, error: 'Admin email not configured in settings.' }, { status: 400 });
     }

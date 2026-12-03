@@ -22,6 +22,7 @@ import {
   OrderRealtimeCandidate,
 } from '@/lib/utils/orderChime';
 import { getOrderNavContext, restoreOrderScrollAndHighlight, ORDERS_FILTER_STORAGE_KEY } from '@/lib/hooks/useOrderNav';
+import { notifyAdminCountsChanged } from '@/lib/utils/adminCountsSync';
 
 export interface CustomerFilter {
   id?: string;
@@ -101,6 +102,7 @@ export function useOrderLogState({
         .from('orders')
         .select('*')
         .is('deleted_at', null)
+        .not('status', 'in', '("trash","deleted")')
         .or(
           `order_number.ilike.%${safe}%,customer_name.ilike.%${safe}%,customer_phone.ilike.%${safe}%`
         )
@@ -127,6 +129,7 @@ export function useOrderLogState({
         .from('orders')
         .select('*', { count: 'exact' })
         .is('deleted_at', null)
+        .not('status', 'in', '("trash","deleted")')
         .order('created_at', { ascending: false });
 
       if (cust.id && cust.phone) {
@@ -478,6 +481,7 @@ export function useOrderLogState({
         .from('orders')
         .select('*', { count: 'exact', head: false })
         .is('deleted_at', null)
+        .not('status', 'in', '("trash","deleted")')
         .order('created_at', { ascending: false });
 
       // Tab filters on DB level so pagination & counts are exact
@@ -593,9 +597,13 @@ export function useOrderLogState({
         (payload) => {
           if (payload.eventType === 'INSERT') {
             const newOrder = mapOrderRow(payload.new as unknown as OrderRow);
+            if (newOrder.deleted_at || (newOrder.status as string) === 'trash' || (newOrder.status as string) === 'deleted') {
+              return;
+            }
             const candidate = payload.new as unknown as OrderRealtimeCandidate;
             setOrders(prev => {
               if (prev.some(o => o.id === newOrder.id)) return prev;
+              setTotalRows(t => t + 1);
               return [newOrder, ...prev];
             });
             // Chime is handled by useOrderNotification (SSOT) in AdminClientLayout;
@@ -604,13 +612,35 @@ export function useOrderLogState({
               toast.info(`New Order received: ${newOrder.order_number}`);
             }
             invalidateOrdersCache(); // new order → bust stale counts/pages
+            notifyAdminCountsChanged();
           } else if (payload.eventType === 'UPDATE') {
             const updatedOrder = mapOrderRow(payload.new as unknown as OrderRow);
-            setOrders(prev => prev.map(o => o.id === updatedOrder.id ? updatedOrder : o));
+            const isTrashed = Boolean(
+              updatedOrder.deleted_at ||
+              (updatedOrder.status as string) === 'trash' ||
+              (updatedOrder.status as string) === 'deleted'
+            );
+            setOrders(prev => {
+              const existed = prev.some(o => o.id === updatedOrder.id);
+              if (isTrashed) {
+                if (existed) setTotalRows(t => Math.max(0, t - 1));
+                return prev.filter(o => o.id !== updatedOrder.id);
+              }
+              if (existed) {
+                return prev.map(o => o.id === updatedOrder.id ? updatedOrder : o);
+              }
+              return prev;
+            });
             invalidateOrdersCache(); // updated order status → bust stale cache
+            notifyAdminCountsChanged();
           } else if (payload.eventType === 'DELETE') {
-            setOrders(prev => prev.filter(o => o.id !== payload.old.id));
+            setOrders(prev => {
+              const existed = prev.some(o => o.id === payload.old.id);
+              if (existed) setTotalRows(t => Math.max(0, t - 1));
+              return prev.filter(o => o.id !== payload.old.id);
+            });
             invalidateOrdersCache();
+            notifyAdminCountsChanged();
           }
         }
       )

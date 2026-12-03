@@ -21,7 +21,9 @@ export default async function PostExBookingPage({
   const { data: ordersRaw, error: ordersError } = await supabaseAdmin
     .from('orders')
     .select('id, order_number, customer_name, customer_phone, notes, total, items')
-    .in('id', ids);
+    .in('id', ids)
+    .is('deleted_at', null)
+    .not('status', 'in', '("trash","deleted")');
 
   if (ordersError) {
     console.error('[PostExBooking] Supabase query failed:', ordersError);

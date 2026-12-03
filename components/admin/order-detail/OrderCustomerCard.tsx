@@ -209,13 +209,14 @@ export function OrderCustomerCard({
               <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">Contact information</div>
               {order.customer_phone ? (
                 <>
-                  <span className="text-gray-900 dark:text-white block text-[13px]">
-                    {order.customer_phone}
-                  </span>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 text-emerald-900 dark:text-emerald-200 font-mono font-semibold text-[12.5px]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                    <span>{order.customer_phone}</span>
+                  </div>
                   <div className="grid grid-cols-2 gap-2 mt-2">
                     <a
                       href={`tel:${order.customer_phone.replace(/[\s\-\(\)]/g, '')}`}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 text-[12px] font-semibold transition-colors border border-gray-200 dark:border-gray-700 active:scale-95"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-gray-800 text-slate-800 dark:text-gray-200 hover:bg-slate-200 dark:hover:bg-gray-700 text-[12px] font-semibold transition-colors border border-slate-200 dark:border-gray-700 active:scale-95"
                       title="Call customer"
                     >
                       <svg className="h-3.5 w-3.5 shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
@@ -241,7 +242,15 @@ export function OrderCustomerCard({
                 const lines = notesText.split('\n');
                 const contactLine = lines.find(l => l.toLowerCase().startsWith('contact:'));
                 if (contactLine) {
-                  return <div className="text-[#2c6ecb] dark:text-blue-400 hover:underline cursor-pointer block mt-1">{contactLine.substring('contact:'.length).trim()}</div>
+                  const emailVal = contactLine.substring('contact:'.length).trim();
+                  return (
+                    <a
+                      href={emailVal.includes('@') ? `mailto:${emailVal}` : undefined}
+                      className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-lg bg-blue-50/80 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-[#2c6ecb] dark:text-blue-300 hover:underline text-[12px] font-semibold break-all [overflow-wrap:anywhere]"
+                    >
+                      {emailVal}
+                    </a>
+                  );
                 }
                 return null;
               })()}
@@ -251,8 +260,8 @@ export function OrderCustomerCard({
 
             <div>
               <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">Shipping address</div>
-              <div className="text-gray-900 dark:text-white leading-relaxed">
-                {order.customer_name || 'Guest Customer'}<br />
+              <div className="p-2.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-800/40 text-gray-900 dark:text-white leading-relaxed space-y-1">
+                <div className="font-semibold text-[13px] text-gray-900 dark:text-white">{order.customer_name || 'Guest Customer'}</div>
                 {(() => {
                   const notesText = order.notes || '';
                   const lines = notesText.split('\n');
@@ -276,23 +285,35 @@ export function OrderCustomerCard({
 
                   return (
                     <>
-                      {addrParts.length > 0 && <>{addrParts.join(', ')}<br /></>}
-                      {cityParts.length > 0 && <>{cityParts.join(' ')}<br /></>}
+                      {addrParts.length > 0 && (
+                        <div className="text-[12.5px] text-gray-700 dark:text-gray-300 break-words [overflow-wrap:anywhere]">
+                          {addrParts.join(', ')}
+                        </div>
+                      )}
+                      {cityParts.length > 0 && (
+                        <div className="pt-0.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-100/90 dark:bg-sky-900/45 border border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-100 font-bold text-[11.5px]">
+                            {cityParts.join(' ')}
+                          </span>
+                        </div>
+                      )}
                       {coords && (
-                        <div className="text-[11.5px] text-gray-500 dark:text-gray-400 mt-1 min-w-0">
-                          GPS Location: <span className="font-mono bg-gray-50 dark:bg-gray-800 px-1 py-0.5 rounded border border-gray-100 dark:border-gray-700 break-all [overflow-wrap:anywhere] inline-block">{coords}</span>
+                        <div className="text-[11.5px] text-violet-700 dark:text-violet-300 mt-1 min-w-0">
+                          GPS: <span className="font-mono bg-violet-50 dark:bg-violet-950/40 px-1.5 py-0.5 rounded border border-violet-200 dark:border-violet-800/60 break-all [overflow-wrap:anywhere] inline-block">{coords}</span>
                         </div>
                       )}
                       {!addr && !city && <span className="text-gray-500 italic">No address provided</span>}
                       {(coords || addr || city) && (
-                        <a
-                          href={coords ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coords)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${addr} ${city}`)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[12.5px] text-[#2c6ecb] dark:text-blue-400 cursor-pointer hover:underline block mt-1"
-                        >
-                          View map
-                        </a>
+                        <div className="pt-1">
+                          <a
+                            href={coords ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(coords)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${addr} ${city}`)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-[12px] font-semibold text-[#2c6ecb] dark:text-blue-400 cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+                          >
+                            View map →
+                          </a>
+                        </div>
                       )}
                     </>
                   );
@@ -304,7 +325,9 @@ export function OrderCustomerCard({
 
             <div>
               <div className="text-[12px] font-semibold text-gray-900 dark:text-white mb-1.5">Billing address</div>
-              <div className="text-gray-500 dark:text-gray-400">Same as shipping address</div>
+              <div className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-gray-800/70 border border-slate-200/80 dark:border-gray-700 text-slate-600 dark:text-gray-300 text-[12px] font-medium">
+                Same as shipping address
+              </div>
             </div>
           </div>
         )}

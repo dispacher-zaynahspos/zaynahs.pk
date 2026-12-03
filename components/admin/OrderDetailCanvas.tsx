@@ -23,6 +23,7 @@ import { isOrderFulfilled, isOrderUnfulfilled } from '@/components/admin/order-l
 import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import LiveCourierBadge from './order-detail/LiveCourierBadge';
+import { StructuredNotesList } from '@/components/admin/shared/StructuredNotesList';
 
 interface OrderDetailCanvasProps {
   order: Order;
@@ -825,53 +826,7 @@ export default function OrderDetailCanvas({ order: initialOrder, settings }: Ord
                   </div>
                 </div>
               ) : (
-                (() => {
-                  if (!order.notes) {
-                    return <p className="text-xs text-gray-500 dark:text-gray-400 italic">No notes</p>;
-                  }
-
-                  const lines = order.notes.split('\n').map(l => l.trim()).filter(Boolean);
-                  const customerNotes = lines
-                    .filter(l => l.toLowerCase().startsWith('notes:'))
-                    .map(l => l.substring('notes:'.length).trim())
-                    .filter(Boolean);
-
-                  return (
-                    <div className="space-y-2 text-xs min-w-0 max-w-full overflow-hidden break-words [overflow-wrap:anywhere]">
-                      {customerNotes.length > 0 && (
-                        <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/35 border border-blue-200/80 dark:border-blue-800/50 text-blue-800 dark:text-blue-200 min-w-0">
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 mb-1">
-                            Customer / Note:
-                          </div>
-                          <p className="font-semibold text-xs leading-relaxed break-words [overflow-wrap:anywhere]">
-                            {customerNotes.join(' · ')}
-                          </p>
-                        </div>
-                      )}
-
-                      <div className="space-y-1.5 pt-1 text-gray-700 dark:text-gray-300 min-w-0">
-                        {lines.map((line, idx) => {
-                          const colonIdx = line.indexOf(':');
-                          if (colonIdx > 0) {
-                            const label = line.substring(0, colonIdx).trim();
-                            const val = line.substring(colonIdx + 1).trim();
-                            return (
-                              <div key={idx} className="flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2 text-[12px] min-w-0">
-                                <span className="font-bold text-gray-900 dark:text-white shrink-0 text-[11px]">{label}:</span>
-                                <span className="break-all [overflow-wrap:anywhere] min-w-0 text-gray-600 dark:text-gray-400 font-mono text-[11.5px]">{val}</span>
-                              </div>
-                            );
-                          }
-                          return (
-                            <div key={idx} className="break-words [overflow-wrap:anywhere] min-w-0 text-[12px] text-gray-700 dark:text-gray-300">
-                              {line}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()
+                <StructuredNotesList notes={order.notes} />
               )}
             </div>
 
