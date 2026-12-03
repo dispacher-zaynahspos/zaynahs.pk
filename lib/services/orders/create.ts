@@ -1,5 +1,6 @@
 'use server';
 
+import { after } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { Order, CartItem, StatusLogItem } from '@/lib/types';
 import { getCustomerSession } from '@/lib/utils/customer-auth';
@@ -340,7 +341,6 @@ export const createOrder = async (order: {
 
     // ── Inventory deduction + guest session cookie in parallel ─────────────
     // Deduction is idempotent via stock_deducted_at marker (RULE E1).
-    // WhatsApp-only ordering (RULE #0.6): no email dispatch on order creation.
     const postOrderTasks: Promise<unknown>[] = [];
     if (process.env.AUTO_DEDUCT_STOCK !== 'false') {
       postOrderTasks.push(
@@ -372,6 +372,25 @@ export const createOrder = async (order: {
 
     if (postOrderTasks.length > 0) {
       await Promise.all(postOrderTasks);
+    }
+
+    // Dispatch customer & admin order confirmation emails asynchronously (kept alive via Next.js after() on Workers/Vercel)
+    const runOrderEmails = async () => {
+      try {
+        const { onOrderPlaced } = await import('@/lib/email/triggers');
+        await onOrderPlaced(mapped, {
+          email: order.customerEmail || undefined,
+          name: order.customerName || undefined,
+          phone: order.customerPhone || undefined,
+        });
+      } catch (emailErr) {
+        console.error('[orders] onOrderPlaced email trigger failed:', emailErr);
+      }
+    };
+    try {
+      after(runOrderEmails);
+    } catch {
+      void runOrderEmails();
     }
 
     return mapped;

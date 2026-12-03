@@ -15,7 +15,12 @@ import { getClientSiteUrl } from '@/lib/site-url';
 import { resolveShippingZone, resolveZoneShippingCost } from '@/lib/utils/shipping-zones';
 import { useCartTimer } from './hooks/useCartTimer';
 import { useCartMethods } from './hooks/useCartMethods';
-import { useCheckoutFormState } from './hooks/useCheckoutFormState';
+import {
+  useCheckoutFormState,
+  persistCheckoutInfo,
+  persistSaveInfoPreference,
+  clearSavedCheckoutInfo,
+} from './hooks/useCheckoutFormState';
 
 interface ClientStockIssue {
   productId: string;
@@ -401,22 +406,20 @@ export function useCartContainerState(
         ? `${getClientSiteUrl()}/order/${order.access_token}`
         : undefined;
 
+      persistSaveInfoPreference(saveInfo);
       if (saveInfo) {
-        localStorage.setItem(
-          'checkout_info',
-          JSON.stringify({
-            emailOrPhone: emailOrPhone.trim(),
-            firstName: firstName.trim(),
-            lastName: lastName.trim(),
-            address: address.trim(),
-            apartment: apartment.trim(),
-            city: city.trim(),
-            postalCode: postalCode.trim(),
-            phone: normalizedPhone,
-          })
-        );
+        persistCheckoutInfo({
+          emailOrPhone: emailOrPhone.trim(),
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          address: address.trim(),
+          apartment: apartment.trim(),
+          city: city.trim(),
+          postalCode: postalCode.trim(),
+          phone: normalizedPhone,
+        });
       } else {
-        localStorage.removeItem('checkout_info');
+        clearSavedCheckoutInfo();
       }
 
       const baseMsg = generateWhatsAppMessage(items, settings);

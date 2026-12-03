@@ -1,5 +1,5 @@
 import { getEmailTemplate } from '@/lib/services/emailTemplates';
-import { getSettings } from '@/lib/services/settings';
+import { getAdminSettings } from '@/lib/services/settings';
 import { buildVariables, replaceVariables, renderOrderItemsTable, type EmailVariableData } from './variables';
 import { getDefaultTemplate } from './defaults/getDefaultTemplate';
 import { sendEmail } from './sendEmail';
@@ -18,40 +18,57 @@ export async function sendTemplatedEmail(
       return { success: false, error: `Template not found: ${emailType}` };
     }
 
-    // 2. Retrieve settings to inject into variables and verify toggle
+    // 2. Always fetch fresh admin settings if not explicitly passed
     let settings = data.settings;
     if (!settings) {
       try {
-        settings = await getSettings();
+        settings = await getAdminSettings();
       } catch {
         const { supabaseAdmin } = await import('@/lib/supabase/admin');
         const { data: s } = await supabaseAdmin.from('store_settings').select('*').limit(1).single();
         settings = (s || {}) as Partial<StoreSettings>;
       }
     }
-    const isEnabledInSettings = settings?.email_notifications && (emailType in settings.email_notifications)
-      ? settings.email_notifications[emailType] === true
-      : !emailType.startsWith('admin_');
+
+    // Check settings toggle + template.enabled consistently
+    let isEnabledInSettings: boolean;
+    if (emailType === 'abandoned_cart') {
+      isEnabledInSettings = settings?.abandoned_cart_email_enabled === true;
+    } else if (emailType === 'admin_abandoned_cart') {
+      isEnabledInSettings =
+        settings?.abandoned_cart_admin_notify === true ||
+        settings?.email_notifications?.admin_abandoned_cart === true;
+    } else if (settings?.email_notifications && emailType in settings.email_notifications) {
+      isEnabledInSettings = settings.email_notifications[emailType] === true;
+    } else {
+      isEnabledInSettings = !emailType.startsWith('admin_');
+    }
 
     if (!template.enabled || !isEnabledInSettings) {
-      console.log(`[Email] Notification type '${emailType}' is disabled (template: ${template.enabled}, settings: ${isEnabledInSettings}). Skipping.`);
+      console.log(
+        `[Email] Notification type '${emailType}' is disabled (template: ${template.enabled}, settings: ${isEnabledInSettings}). Skipping.`
+      );
       return { success: false, skipped: true };
     }
 
     const mergedData: EmailVariableData = { ...data, settings };
 
-    // 4. Build variable mappings
+    // 3. Build variable mappings
     const variables = await buildVariables(emailType, mergedData);
 
-    // 5. Pre-render order items table if items are present
+    // 4. Pre-render order items table if items are present
     if (data.order?.items) {
-      variables.order_items_html = renderOrderItemsTable(data.order.items as CartItem[], settings.currency_symbol, variables.site_url);
+      variables.order_items_html = renderOrderItemsTable(
+        data.order.items as CartItem[],
+        settings.currency_symbol,
+        variables.site_url
+      );
     }
 
-    // 6. Resolve Subject Line
+    // 5. Resolve Subject Line
     const subject = replaceVariables(template.subject, variables);
 
-    // 7. Resolve HTML Body (custom vs default fallback)
+    // 6. Resolve HTML Body (custom vs default fallback)
     let html: string;
     if (template.custom_html) {
       html = replaceVariables(template.custom_html, variables);
@@ -59,7 +76,7 @@ export async function sendTemplatedEmail(
       html = getDefaultTemplate(emailType, variables);
     }
 
-    // 8. Dispatch via core sender
+    // 7. Dispatch via core sender
     return await sendEmail({ to, subject, html });
   } catch (error: unknown) {
     console.error(`[Email] sendTemplatedEmail failed for '${emailType}':`, error);

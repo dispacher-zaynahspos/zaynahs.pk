@@ -18,12 +18,15 @@ import {
   CreditCard,
   Clock,
   WhatsAppIcon,
+  Download,
 } from '@/components/common/Icons';
 import { StoreSettings, ProductImage, ProductModifier } from '@/lib/types';
 import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
 import { getSharedAspectClass } from '@/lib/utils/styles';
 import { getPresetImageUrl } from '@/lib/utils/imageUrl';
 import { getPaymentMethodIcon } from '@/lib/utils/paymentIcons';
+import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
+import { toast } from 'sonner';
 import type { PlacedOrder } from './hooks/useCheckoutFormState';
 
 interface CartSuccessViewProps {
@@ -79,6 +82,36 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
       : null);
 
   const itemCount = placedOrder.items.reduce((acc, item) => acc + item.quantity, 0);
+
+  const handleDownloadPdf = () => {
+    try {
+      downloadOrderReceiptPdf({
+        orderNumber: placedOrder.orderNumber,
+        createdAt: placedOrder.createdAt,
+        storeName: settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store',
+        storeUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+        currencySymbol: settings.currency_symbol || 'Rs.',
+        customerName: placedOrder.customerName,
+        phone: placedOrder.phone,
+        email: placedOrder.emailOrPhone?.includes('@') ? placedOrder.emailOrPhone : undefined,
+        address: placedOrder.address,
+        apartment: placedOrder.apartment,
+        city: placedOrder.city,
+        postalCode: placedOrder.postalCode,
+        paymentMethodName: placedOrder.paymentMethodName,
+        shippingMethodName: placedOrder.shippingMethodName,
+        subtotal: placedOrder.subtotal,
+        discountAmount: placedOrder.discountAmount,
+        shippingCost: placedOrder.shippingCost,
+        total: placedOrder.total,
+        orderTrackUrl: placedOrder.orderTrackUrl,
+        items: placedOrder.items,
+      });
+      toast.success('Order receipt PDF downloaded');
+    } catch {
+      toast.error('Could not generate PDF receipt');
+    }
+  };
 
   return (
     <div className="min-h-screen bg-linear-to-b from-gray-50 via-white to-gray-50 dark:from-[#0b0b14] dark:via-[#0f0f1b] dark:to-[#0b0b14] text-gray-900 dark:text-white py-8 sm:py-12 px-3 sm:px-6 lg:px-8">
@@ -136,6 +169,16 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
               <Clock className="w-3.5 h-3.5 text-gray-400" />
               <span>{formattedDate}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white dark:bg-[#16162a] border border-gray-200 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-500 text-xs font-bold text-gray-800 dark:text-gray-200 shadow-xs transition-all cursor-pointer active:scale-95"
+              title="Download Order Receipt (PDF)"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Download PDF Receipt</span>
+            </button>
           </div>
         </section>
 
@@ -432,6 +475,15 @@ export default function CartSuccessView({ placedOrder, settings, onContinueShopp
                   <span>View Full Order Status</span>
                 </Link>
               )}
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-white/5 bg-white dark:bg-[#16162a] text-gray-800 dark:text-white font-bold text-xs sm:text-sm transition-all duration-200 cursor-pointer text-center"
+              >
+                <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Download Order Receipt (PDF)</span>
+              </button>
 
               <button
                 type="button"

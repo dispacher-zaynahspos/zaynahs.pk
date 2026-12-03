@@ -113,6 +113,37 @@ export const updateEmailTemplate = async (
       .single();
 
     if (error) throw error;
+
+    // Keep store_settings.email_notifications in sync when template enabled/disabled is toggled
+    if (updates.enabled !== undefined) {
+      try {
+        const { data: settingsRow } = await supabaseAdmin
+          .from('store_settings')
+          .select('id, email_notifications')
+          .limit(1)
+          .maybeSingle();
+
+        if (settingsRow?.id) {
+          const existingNotifs =
+            typeof settingsRow.email_notifications === 'string'
+              ? JSON.parse(settingsRow.email_notifications)
+              : (settingsRow.email_notifications || {});
+          const nextNotifs = { ...(existingNotifs as Record<string, boolean>), [emailType]: updates.enabled };
+          const syncPayload: Record<string, unknown> = { email_notifications: nextNotifs };
+          if (emailType === 'abandoned_cart') syncPayload.abandoned_cart_email_enabled = updates.enabled;
+          if (emailType === 'admin_abandoned_cart') syncPayload.abandoned_cart_admin_notify = updates.enabled;
+
+          await supabaseAdmin
+            .from('store_settings')
+            .update(syncPayload)
+            .eq('id', settingsRow.id);
+          revalidateTagSafe('store-settings');
+        }
+      } catch (syncErr) {
+        console.warn('[emailTemplates] Failed to sync enabled state to store_settings:', syncErr);
+      }
+    }
+
     revalidateTagSafe('email-templates');
     return mapTemplate(data);
   } catch (error) {

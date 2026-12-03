@@ -118,6 +118,13 @@ export default function EmailTab({
       toast.loading('Sending test email...', { id: 'test-email' });
       const res = await fetch('/api/settings/test-email', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          smtpEmail: smtpEmail.trim(),
+          smtpAppPassword: smtpAppPassword.trim(),
+          smtpFromName: smtpFromName.trim(),
+          adminNotificationEmail: adminNotificationEmail.trim(),
+        }),
       });
       const data = await res.json();
       if (data.success) {

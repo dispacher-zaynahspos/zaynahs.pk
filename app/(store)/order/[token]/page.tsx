@@ -40,7 +40,7 @@ export default async function OrderTokenPage({ params }: PageProps) {
         </p>
       </div>
 
-      <OrderResultCard order={order} currencySymbol={settings.currency_symbol || 'Rs.'} />
+      <OrderResultCard order={order} currencySymbol={settings.currency_symbol || 'Rs.'} storeName={settings.store_name || undefined} />
 
       <p className="mt-4 text-center text-[12px] text-gray-400">
         Need help?{' '}

@@ -453,6 +453,51 @@ export const updateSettings = async (settings: Partial<StoreSettings>): Promise<
         .eq('id', AI_SETTINGS_ID);
     }
 
+    // Sync Admin Email Notification toggles -> email_templates.enabled so both UIs always agree
+    if (
+      updatePayload.email_notifications !== undefined ||
+      updatePayload.abandoned_cart_email_enabled !== undefined ||
+      updatePayload.abandoned_cart_admin_notify !== undefined
+    ) {
+      try {
+        const notifMap: Record<string, boolean> =
+          updatePayload.email_notifications && typeof updatePayload.email_notifications === 'object'
+            ? { ...(updatePayload.email_notifications as Record<string, boolean>) }
+            : {};
+        if (updatePayload.abandoned_cart_email_enabled !== undefined) {
+          notifMap.abandoned_cart = Boolean(updatePayload.abandoned_cart_email_enabled);
+        }
+        if (updatePayload.abandoned_cart_admin_notify !== undefined) {
+          notifMap.admin_abandoned_cart = Boolean(updatePayload.abandoned_cart_admin_notify);
+        }
+
+        const enabledKeys = Object.keys(notifMap).filter((k) => notifMap[k] === true);
+        const disabledKeys = Object.keys(notifMap).filter((k) => notifMap[k] === false);
+        const syncPromises: Promise<unknown>[] = [];
+        if (enabledKeys.length > 0) {
+          syncPromises.push(
+            supabaseAdmin
+              .from('email_templates')
+              .update({ enabled: true, updated_at: new Date().toISOString() })
+              .in('email_type', enabledKeys) as unknown as Promise<unknown>
+          );
+        }
+        if (disabledKeys.length > 0) {
+          syncPromises.push(
+            supabaseAdmin
+              .from('email_templates')
+              .update({ enabled: false, updated_at: new Date().toISOString() })
+              .in('email_type', disabledKeys) as unknown as Promise<unknown>
+          );
+        }
+        if (syncPromises.length > 0) {
+          await Promise.all(syncPromises);
+        }
+      } catch (syncErr) {
+        console.warn('[settings] failed syncing email_templates.enabled:', syncErr);
+      }
+    }
+
     // Fast save: schedule cache invalidation (incl. the slow Cloudflare zone purge)
     // AFTER the response so the admin save returns instantly instead of hanging.
     try {

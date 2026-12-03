@@ -14,8 +14,11 @@ import {
   ChevronUp,
   MapPin,
   Clock,
+  Download,
 } from '@/components/common/Icons';
 import { formatPrice } from '@/lib/utils/whatsapp';
+import { downloadOrderReceiptPdf } from '@/lib/utils/orderPdf';
+import { toast } from 'sonner';
 import type { Order } from '@/lib/types';
 import { usePostExLiveTracking } from '@/lib/postex/usePostExLiveTracking';
 import { getItemVariant } from '@/lib/utils/formatVariant';
@@ -46,9 +49,11 @@ function formatStatusLabel(s: string) {
 export default function OrderResultCard({
   order,
   currencySymbol,
+  storeName,
 }: {
   order: Order;
   currencySymbol: string;
+  storeName?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -89,6 +94,42 @@ export default function OrderResultCard({
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Ignore copy error
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    try {
+      const notesLines = (order.notes || '').split('\n');
+      const getField = (prefix: string) => {
+        const hit = notesLines.find((l) => l.toLowerCase().startsWith(prefix));
+        return hit ? hit.slice(prefix.length).trim() : '';
+      };
+      const contact = getField('contact:');
+      downloadOrderReceiptPdf({
+        orderNumber: order.order_number,
+        createdAt: order.created_at,
+        storeName: storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Online Store',
+        storeUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+        currencySymbol: currencySymbol || 'Rs.',
+        customerName: order.customer_name || undefined,
+        phone: order.customer_phone || undefined,
+        email: contact.includes('@') ? contact : undefined,
+        address: getField('address:') || undefined,
+        apartment: getField('apt/suite:') || undefined,
+        city: getField('city:') || undefined,
+        postalCode: getField('postal:') || undefined,
+        paymentMethodName: getField('payment method:') || 'Cash on Delivery',
+        shippingMethodName: order.shipping_method_name || 'Standard Delivery',
+        subtotal: order.subtotal ?? order.total,
+        discountAmount: order.discount_amount ?? 0,
+        shippingCost: order.shipping_amount ?? 0,
+        total: order.total,
+        orderTrackUrl: typeof window !== 'undefined' ? window.location.href : undefined,
+        items: order.items || [],
+      });
+      toast.success('Order receipt PDF downloaded');
+    } catch {
+      toast.error('Could not generate PDF receipt');
     }
   };
 
@@ -393,12 +434,23 @@ export default function OrderResultCard({
         </div>
       </div>
 
-      <Link
-        href="/shop"
-        className="block text-center text-xs font-bold text-[#EA580C] hover:underline pt-1"
-      >
-        Continue Shopping →
-      </Link>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2">
+        <button
+          type="button"
+          onClick={handleDownloadPdf}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 text-xs font-bold text-gray-800 dark:text-gray-200 transition-colors cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+          <span>Download Receipt (PDF)</span>
+        </button>
+
+        <Link
+          href="/shop"
+          className="block text-center text-xs font-bold text-[#EA580C] hover:underline py-1"
+        >
+          Continue Shopping →
+        </Link>
+      </div>
     </div>
   );
 }

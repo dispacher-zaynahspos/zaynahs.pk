@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
           sent++;
 
           // Send admin alert using the admin editable template
-          const adminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+          const adminEmail = settings.admin_notification_email || settings.smtp_email;
           if (adminEmail && settings.abandoned_cart_admin_notify !== false) {
             await sendTemplatedEmail('admin_abandoned_cart', adminEmail, {
               customer_name: cart.customerName || 'Unknown',
