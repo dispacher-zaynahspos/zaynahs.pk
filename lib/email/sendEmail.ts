@@ -1,11 +1,9 @@
-import nodemailer from 'nodemailer';
-import { render } from '@react-email/render';
 import { getAdminSettings } from '@/lib/services/settings';
 import { getSmtpCredentials } from '@/lib/services/settings/server-secrets';
 import { getSiteUrl } from '@/lib/site-url-server';
 import { cfSmtpSendMail, isCloudflareSocketsAvailable } from './cfSmtp';
 import { sendViaResend } from './resendTransport';
-import React from 'react';
+import type React from 'react';
 
 export type EmailProviderMode = 'gmail' | 'resend' | 'auto';
 
@@ -87,6 +85,7 @@ export async function sendEmail({
 
     let htmlContent = html;
     if (template) {
+      const { render } = await import('@react-email/render');
       htmlContent = await render(template);
     }
     if (!htmlContent) {
@@ -175,6 +174,7 @@ export async function sendEmail({
         return { ...cfRes, providerUsed: 'gmail', rateLimited };
       }
 
+      const { default: nodemailer } = await import('nodemailer');
       const transporter = nodemailer.createTransport({
         host: 'smtp.gmail.com',
         port: 465,

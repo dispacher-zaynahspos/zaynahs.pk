@@ -1,10 +1,8 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import type { S3Client as S3ClientType } from '@aws-sdk/client-s3';
 
-let s3ClientInstance: S3Client | null = null;
+let s3ClientInstance: S3ClientType | null = null;
 
-export function getR2Client(): S3Client | null {
-  if (s3ClientInstance) return s3ClientInstance;
-
+async function getR2Client(): Promise<{ s3: S3ClientType; PutObjectCommand: typeof import('@aws-sdk/client-s3').PutObjectCommand } | null> {
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
   const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
   const accountId = process.env.R2_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
@@ -14,16 +12,19 @@ export function getR2Client(): S3Client | null {
     return null;
   }
 
-  s3ClientInstance = new S3Client({
-    region: 'auto',
-    endpoint,
-    credentials: {
-      accessKeyId,
-      secretAccessKey,
-    },
-  });
+  const { S3Client, PutObjectCommand } = await import('@aws-sdk/client-s3');
+  if (!s3ClientInstance) {
+    s3ClientInstance = new S3Client({
+      region: 'auto',
+      endpoint,
+      credentials: {
+        accessKeyId,
+        secretAccessKey,
+      },
+    });
+  }
 
-  return s3ClientInstance;
+  return { s3: s3ClientInstance, PutObjectCommand };
 }
 
 export function isR2Enabled(): boolean {
@@ -51,10 +52,11 @@ export async function uploadToR2(params: {
   contentType: string;
   bucket?: string;
 }): Promise<R2UploadResult> {
-  const s3 = getR2Client();
-  if (!s3) {
+  const r2 = await getR2Client();
+  if (!r2) {
     throw new Error('[R2] S3 Client cannot be initialized — missing R2 credentials');
   }
+  const { s3, PutObjectCommand } = r2;
 
   const bucket = params.bucket || process.env.R2_IMAGES_BUCKET || 'totvogue-images';
   const cleanKey = params.fileName.replace(/^\/+/, '');
