@@ -135,11 +135,19 @@ export default function NavbarAnnouncementBar({
         </div>
 
         {/* Social icons (right - col 3) — shared SSOT with footer */}
-        <div className="hidden md:flex items-center justify-end min-w-0">
-          {showSocial && settings ? (
+        {showSocial && settings ? (
+          <div
+            className={`${
+              showSocialMobile
+                ? 'flex items-center justify-center md:justify-end pb-0.5 md:pb-0'
+                : 'hidden md:flex items-center justify-end'
+            } min-w-0`}
+          >
             <HeaderSocialLinks settings={settings} color={topBarTextColor} showOnMobile={showSocialMobile} />
-          ) : null}
-        </div>
+          </div>
+        ) : (
+          <div className="hidden md:block min-w-0" />
+        )}
       </div>
     </div>
   );

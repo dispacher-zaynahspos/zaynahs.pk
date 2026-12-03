@@ -55,6 +55,7 @@ export async function middleware(req: NextRequest) {
   const isAdminSurface = pathname.startsWith('/admin') || pathname.startsWith('/api/admin');
   if (isAdminSurface) {
     res.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.headers.set('Cache-Control', 'private, no-cache, no-store, max-age=0, must-revalidate');
   }
 
   // --- Canonical host is owned by EXACTLY ONE layer: the Vercel domain-level

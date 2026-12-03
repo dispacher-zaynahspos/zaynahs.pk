@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { normalizePkPhone } from '@/lib/phone';
+import { isValidPkMobile, normalizePkPhone } from '@/lib/phone';
 
 export interface ContactSyncInput {
   name?: string | null;
@@ -16,9 +16,13 @@ export function cleanContactEmail(raw?: string | null): string {
 }
 
 export function cleanContactPhone(raw?: string | null): string {
-  const digits = (raw || '').replace(/\D/g, '');
+  const trimmed = (raw || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
   if (digits.length < 7) return '';
-  return normalizePkPhone(raw || '') || digits;
+  if (isValidPkMobile(trimmed)) return normalizePkPhone(trimmed);
+  return normalizePkPhone(trimmed).length === 11 && /^03[0-4]/.test(normalizePkPhone(trimmed))
+    ? normalizePkPhone(trimmed)
+    : digits.slice(0, 15);
 }
 
 export function hasMeaningfulContact(input: {
@@ -33,10 +37,10 @@ export function hasMeaningfulContact(input: {
 }
 
 /**
- * Idempotently syncs any entered checkout / order contact into:
- * 1) `whatsapp_subscribers` (when a valid phone is provided)
- * 2) `email_subscribers` (when a valid email is provided)
- * 3) `customers` (when phone or email is provided, enriching blanks without duplicates)
+ * Idempotently syncs ANY entered checkout / order contact (name, phone, and/or email) into:
+ * 1) `whatsapp_subscribers` (when phone provided)
+ * 2) `email_subscribers` (when email provided)
+ * 3) `customers` (whenever name >= 2 chars, phone, or email is provided — without duplicates)
  */
 export async function syncContactToLeadsAndCustomer(
   input: ContactSyncInput,
@@ -47,7 +51,7 @@ export async function syncContactToLeadsAndCustomer(
   const email = cleanContactEmail(input.email);
   const sourceType = input.source || 'checkout';
 
-  if (!phone && !email) return;
+  if (name.length < 2 && !phone && !email) return;
 
   const jobs: Promise<unknown>[] = [];
 
@@ -133,7 +137,20 @@ export async function syncContactToLeadsAndCustomer(
             : Promise.resolve({ data: null }),
         ]);
 
-        const matched = byEmailRes.data || byPhoneRes.data;
+        let matched = byEmailRes.data || byPhoneRes.data;
+
+        // If visitor only entered Name (no phone & no email yet), avoid duplicates by name
+        if (!matched && !email && !phone && name.length >= 2) {
+          const { data: byName } = await supabaseAdmin
+            .from('customers')
+            .select('id, name, email, phone, deleted_at')
+            .ilike('name', name)
+            .is('email', null)
+            .is('phone', null)
+            .maybeSingle();
+          matched = byName;
+        }
+
         if (!matched) {
           const fallbackName = name || (email ? email.split('@')[0] : phone) || 'Customer';
           await supabaseAdmin
