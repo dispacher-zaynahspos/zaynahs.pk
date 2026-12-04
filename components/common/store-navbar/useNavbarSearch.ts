@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSearchStore } from '@/lib/store/searchStore';
 import { Product } from '@/lib/types';
 import { rankProducts } from '@/lib/services/product-search/useInMemoryProductSearch';
+import { getCachedSearchCatalog } from '@/lib/services/product-search/catalog-cache';
 import { expandSynonyms } from '@/components/store/shop-page/searchSynonyms';
 
 export function useNavbarSearch() {
@@ -21,25 +22,28 @@ export function useNavbarSearch() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  useEffect(() => {
-    if (searchOpen && products.length === 0) {
-      const loadProducts = async () => {
-        setLoading(true);
-        try {
-          const { getProductsClient } = await import('@/lib/services/products-client');
-          const data = await getProductsClient();
-          setProducts(data);
-        } catch (err) {
-          console.error('Failed to load products for live search:', err);
-        } finally {
-          setLoading(false);
-        }
-      };
-      loadProducts();
+  const loadProducts = useCallback(async (forceRefresh = false) => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const data = await getCachedSearchCatalog({ forceRefresh });
+      setProducts(data);
+    } catch (err) {
+      console.error('Failed to load products for live search:', err);
+      setLoadError(true);
+    } finally {
+      setLoading(false);
     }
-  }, [searchOpen, products.length]);
+  }, []);
+
+  useEffect(() => {
+    if (searchOpen && products.length === 0 && !loading && !loadError) {
+      loadProducts(false);
+    }
+  }, [searchOpen, products.length, loading, loadError, loadProducts]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -124,6 +128,8 @@ export function useNavbarSearch() {
     containerRef,
     products,
     loading,
+    loadError,
+    retryLoadProducts: () => loadProducts(true),
     suggestions,
     showSuggestions,
     setShowSuggestions,

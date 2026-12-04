@@ -24,8 +24,9 @@ lib/services/product-search/
 └── useCategorySearch.ts     # Category-specific search hook
 ```
 
-### API Endpoint
+### API Endpoints
 - `GET /api/search/products` — Server-side search with filters, pagination, caching
+- `GET /api/search/catalog` + `lib/services/product-search/catalog-cache.ts` — Cached full catalog search index (`unstable_cache` `'products'` tag + Flash Sale discounts + 60s client singleton cache & 8s abort timeout) for `NavbarSearchModal`
 
 ### Database Optimizations (Migration: `20261009190000_product_search_optimization.sql`)
 - `search_vector` tsvector column on `products` with GIN index

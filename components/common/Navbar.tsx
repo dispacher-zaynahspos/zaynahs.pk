@@ -123,6 +123,8 @@ export default function Navbar({
     containerRef,
     products,
     loading,
+    loadError,
+    retryLoadProducts,
     suggestions,
     showSuggestions,
     setShowSuggestions,
@@ -434,6 +436,8 @@ export default function Navbar({
         handleCloseSearch={handleCloseSearch}
         products={products}
         loading={loading}
+        loadError={loadError}
+        retryLoadProducts={retryLoadProducts}
         suggestions={suggestions}
         showSuggestions={showSuggestions}
         setShowSuggestions={setShowSuggestions}

@@ -17,6 +17,8 @@ interface NavbarSearchModalProps {
   handleCloseSearch: () => void;
   products: Product[];
   loading: boolean;
+  loadError?: boolean;
+  retryLoadProducts?: () => void;
   suggestions: Product[];
   showSuggestions: boolean;
   setShowSuggestions: (show: boolean) => void;
@@ -59,6 +61,8 @@ export default function NavbarSearchModal({
   handleCloseSearch,
   products,
   loading,
+  loadError = false,
+  retryLoadProducts,
   suggestions,
   showSuggestions,
   setShowSuggestions,
@@ -241,6 +245,30 @@ export default function NavbarSearchModal({
               <div className="px-4 py-8 text-xs text-gray-500 dark:text-gray-400 flex flex-col items-center justify-center gap-3">
                 <div className="w-6 h-6 rounded-full border-2 border-[#e94560] border-t-transparent animate-spin" />
                 <span className="font-semibold">Searching shop...</span>
+              </div>
+            ) : loadError && !hasResults ? (
+              <div className="px-4 py-8 text-center space-y-2.5">
+                <p className="text-xs text-gray-500 dark:text-gray-400 font-semibold">
+                  Could not load live product suggestions
+                </p>
+                <div className="flex items-center justify-center gap-2">
+                  {retryLoadProducts && (
+                    <button
+                      type="button"
+                      onClick={retryLoadProducts}
+                      className="px-3.5 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-xs font-bold text-gray-800 dark:text-gray-200 transition-colors cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={goToShop}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#e94560] hover:bg-[#d8344f] text-xs font-bold text-white transition-colors cursor-pointer"
+                  >
+                    Search in Shop
+                  </button>
+                </div>
               </div>
             ) : hasResults ? (
               <>

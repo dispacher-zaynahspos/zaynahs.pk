@@ -352,6 +352,7 @@ export default function OrderLog({
                 { value: 'tomorrow', label: 'Tomorrow' },
                 { value: 'last7', label: 'Last 7 Days' },
                 { value: 'last30', label: 'Last 30 Days' },
+                { value: 'all', label: 'All Time' },
                 { value: 'custom', label: 'Custom Range' }
               ]}
             />

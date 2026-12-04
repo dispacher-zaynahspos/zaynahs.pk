@@ -146,6 +146,7 @@ export function OrderLogStatsBar({
               { value: 'yesterday', label: 'Yesterday' },
               { value: 'last7', label: 'Last 7 days' },
               { value: 'last30', label: 'Last 30 days' },
+              { value: 'all', label: 'All time' },
               { value: 'custom', label: 'Custom range' }
             ]}
           />

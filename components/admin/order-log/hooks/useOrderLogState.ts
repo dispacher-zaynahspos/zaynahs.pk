@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  pktStartISO, pktEndISO, pktStartISOFromYMD, pktEndISOFromYMD,
   pktStartMs, pktEndMs, pktStartMsFromYMD, pktEndMsFromYMD,
 } from '@/lib/utils/dateFilters';
 import { Order, StoreSettings } from '@/lib/types';
@@ -79,87 +78,127 @@ export function useOrderLogState({
 
   const isFirstFetch = useRef(true);
   const prevSearchTermRef = useRef('');
+  const prevInitialOrdersRef = useRef(initialOrders);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const activeReqIdRef = useRef(0);
 
   useEffect(() => {
+    if (prevInitialOrdersRef.current === initialOrders) return;
+    prevInitialOrdersRef.current = initialOrders;
     if (!selectedCustomer && !searchQuery.trim() && dateFilter === initialDateFilter && statusFilter === 'all' && activeTab === 'all') {
       setOrders(initialOrders);
+      setTotalRows(initialTotalRows ?? initialOrders.length);
     }
-  }, [initialOrders, selectedCustomer, searchQuery, dateFilter, initialDateFilter, statusFilter, activeTab]);
+  }, [initialOrders, initialTotalRows, selectedCustomer, searchQuery, dateFilter, initialDateFilter, statusFilter, activeTab]);
 
-  // Global order search: when the user types a query, search the FULL orders table
-  // (ignoring the date window) instead of only filtering the current date-paginated
-  // page. Debounced so we don't hit Supabase on every keystroke. When the query is
-  // cleared we fall back to the normal date-based fetch (handled by the effect below).
-  const searchOrders = async (rawQuery: string) => {
-    const term = rawQuery.trim();
-    if (!term) return;
-    setIsRefreshing(true);
+  /**
+   * Shared API fetch helper for Orders Log with abort + timeout + request-ID guard.
+   * Aborting prior requests and only letting the latest request clear `isRefreshing`
+   * guarantees the table can never get stuck on the loading skeleton.
+   */
+  const fetchOrdersFromApi = async (
+    params: Record<string, string | number | undefined>,
+    options: { silent?: boolean; errorMessage: string }
+  ): Promise<{ orders: Order[]; totalCount: number } | null> => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++activeReqIdRef.current;
+
+    if (!options.silent) {
+      setIsRefreshing(true);
+    }
+
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 12_000);
+
     try {
-      const supabase = createClient();
-      // Strip PostgREST filter metacharacters to avoid `.or()` filter injection.
-      const safe = term.replace(/[%,()*:]/g, ' ').trim();
-      const { data, error } = await supabase
-        .from('orders')
-        .select('*')
-        .is('deleted_at', null)
-        .not('status', 'in', '("trash","deleted")')
-        .or(
-          `order_number.ilike.%${safe}%,customer_name.ilike.%${safe}%,customer_phone.ilike.%${safe}%`
-        )
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      if (data) {
-        setOrders(data.map(mapOrderRow));
-        setTotalRows(data.length);
+      const qs = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== '') {
+          qs.set(k, String(v));
+        }
+      });
+
+      const res = await fetch(`/api/admin/orders?${qs.toString()}`, {
+        signal: controller.signal,
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || `Request failed (${res.status})`);
       }
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to search orders');
+
+      const data = await res.json();
+      if (reqId !== activeReqIdRef.current) return null;
+
+      const loadedOrders = (data.orders || []) as Order[];
+      const count = typeof data.totalCount === 'number' ? data.totalCount : loadedOrders.length;
+      setOrders(loadedOrders);
+      setTotalRows(count);
+      return { orders: loadedOrders, totalCount: count };
+    } catch (err: unknown) {
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      if (isAbort && !timedOut) {
+        // Superseded by a newer search/filter request
+        return null;
+      }
+      console.error('[useOrderLogState] fetchOrdersFromApi error:', err);
+      toast.error(timedOut ? 'Orders request timed out. Please try again.' : options.errorMessage);
+      return null;
     } finally {
-      setIsRefreshing(false);
+      clearTimeout(timeoutId);
+      if (reqId === activeReqIdRef.current) {
+        setIsRefreshing(false);
+      }
     }
   };
 
-  const fetchOrdersForCustomer = async (cust: CustomerFilter) => {
-    setIsRefreshing(true);
-    try {
-      const supabase = createClient();
-      let query = supabase
-        .from('orders')
-        .select('*', { count: 'exact' })
-        .is('deleted_at', null)
-        .not('status', 'in', '("trash","deleted")')
-        .order('created_at', { ascending: false });
+  // Global order search: searches the full orders table (order no, customer, phone,
+  // tracking, courier, coupon, notes) while honoring active tab & status filters.
+  const searchOrders = async (
+    rawQuery: string,
+    tab = activeTab,
+    stFilter = statusFilter
+  ) => {
+    const term = rawQuery.trim();
+    if (!term) return;
+    await fetchOrdersFromApi(
+      {
+        search: term,
+        tab,
+        status: stFilter,
+        limit: 200,
+      },
+      { errorMessage: 'Failed to search orders' }
+    );
+  };
 
-      if (cust.id && cust.phone) {
-        const safePhone = cust.phone.replace(/[%,()*:]/g, ' ').trim();
-        query = query.or(`customer_id.eq.${cust.id},customer_phone.ilike.%${safePhone}%`);
-      } else if (cust.id) {
-        query = query.eq('customer_id', cust.id);
-      } else if (cust.phone) {
-        const safePhone = cust.phone.replace(/[%,()*:]/g, ' ').trim();
-        query = query.ilike('customer_phone', `%${safePhone}%`);
-      } else if (cust.name) {
-        const safeName = cust.name.replace(/[%,()*:]/g, ' ').trim();
-        query = query.ilike('customer_name', `%${safeName}%`);
-      }
-
-      const { data, error, count } = await query;
-      if (error) throw error;
-      if (data) {
-        setOrders(data.map(mapOrderRow));
-        setTotalRows(count ?? data.length);
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load customer orders');
-    } finally {
-      setIsRefreshing(false);
-    }
+  const fetchOrdersForCustomer = async (
+    cust: CustomerFilter,
+    tab = activeTab,
+    stFilter = statusFilter
+  ) => {
+    await fetchOrdersFromApi(
+      {
+        customerId: cust.id,
+        customerPhone: cust.phone,
+        customerName: cust.name,
+        tab,
+        status: stFilter,
+        limit: 200,
+      },
+      { errorMessage: 'Failed to load customer orders' }
+    );
   };
 
   const clearCustomerFilter = () => {
+    abortControllerRef.current?.abort();
     setSelectedCustomer(null);
     setDateFilter('today');
     setCurrentPage(1);
@@ -196,6 +235,7 @@ export function useOrderLogState({
   };
 
   const clearAllFilters = () => {
+    abortControllerRef.current?.abort();
     setSelectedCustomer(null);
     setSearchQuery('');
     setIsSearchExpanded(false);
@@ -226,19 +266,26 @@ export function useOrderLogState({
       // Only trigger refetch on search clear (not on initial mount)
       if (prevTerm) {
         if (selectedCustomer) {
-          fetchOrdersForCustomer(selectedCustomer);
+          fetchOrdersForCustomer(selectedCustomer, activeTab, statusFilter);
         } else {
           fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
         }
       }
       return;
     }
+
+    // Immediate on URL mount or tab/status switch; 250ms debounce while typing
+    const delayMs = prevTerm === term ? 0 : (prevTerm === '' ? 0 : 250);
+    if (delayMs === 0) {
+      searchOrders(term, activeTab, statusFilter);
+      return;
+    }
     const t = setTimeout(() => {
-      searchOrders(term);
-    }, 300);
+      searchOrders(term, activeTab, statusFilter);
+    }, delayMs);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isInitialized, searchQuery]);
+  }, [isInitialized, searchQuery, activeTab, statusFilter]);
 
   // Sync filters with URL search params and restore from sessionStorage on mount
   useEffect(() => {
@@ -447,7 +494,7 @@ export function useOrderLogState({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fetch orders from Supabase with date constraints + tab/status filtering + pagination
+  // Fetch orders via server API with date constraints + tab/status filtering + pagination
   const fetchOrdersByDate = async (
     filter: string,
     startDate?: string,
@@ -458,6 +505,14 @@ export function useOrderLogState({
     stFilter = statusFilter,
     forceSilent = false
   ) => {
+    if (filter === 'custom' && (!startDate || !endDate)) {
+      abortControllerRef.current?.abort();
+      setOrders([]);
+      setTotalRows(0);
+      setIsRefreshing(false);
+      return;
+    }
+
     // ── SWR Cache hit: show immediately (0ms), silently refresh if stale ──
     const cacheKey = buildOrdersCacheKey(filter, startDate, endDate, page, rpp, tab, stFilter);
     const cached = getCachedOrders(cacheKey);
@@ -469,94 +524,30 @@ export function useOrderLogState({
       forceSilent = true;
     }
 
-    if (!forceSilent) {
-      setIsRefreshing(true);
-    }
-    try {
-      const supabase = createClient();
-      const from = (page - 1) * rpp;
-      const to = from + rpp - 1;
+    const result = await fetchOrdersFromApi(
+      {
+        timeRange: filter,
+        startDate,
+        endDate,
+        page,
+        limit: rpp,
+        tab,
+        status: stFilter,
+      },
+      { silent: forceSilent, errorMessage: 'Failed to load orders' }
+    );
 
-      let query = supabase
-        .from('orders')
-        .select('*', { count: 'exact', head: false })
-        .is('deleted_at', null)
-        .not('status', 'in', '("trash","deleted")')
-        .order('created_at', { ascending: false });
-
-      // Tab filters on DB level so pagination & counts are exact
-      if (tab === 'unfulfilled') {
-        query = query
-          .in('status', ['pending', 'placed', 'confirmed'])
-          .or('fulfillment_status.is.null,fulfillment_status.neq.fulfilled');
-      } else if (tab === 'fulfilled') {
-        query = query
-          .neq('status', 'cancelled')
-          .or('fulfillment_status.eq.fulfilled,status.in.("shipped","out_for_delivery","delivered")');
-      } else if (tab === 'unpaid') {
-        query = query
-          .neq('payment_status', 'paid')
-          .not('status', 'in', '("cancelled","refunded")');
-      } else if (tab === 'open') {
-        query = query.not('status', 'in', '("delivered","cancelled","refunded")');
-      } else if (tab === 'archived') {
-        query = query.in('status', ['delivered', 'cancelled', 'refunded']);
-      }
-
-      // Status dropdown filter on DB
-      if (stFilter && stFilter !== 'all') {
-        query = query.eq('status', stFilter);
-      }
-
-      const now = Date.now();
-      const DAY = 86400000;
-
-      if (filter === 'today') {
-        query = query.gte('created_at', pktStartISO(now)).lte('created_at', pktEndISO(now));
-      } else if (filter === 'yesterday') {
-        query = query.gte('created_at', pktStartISO(now - DAY)).lte('created_at', pktEndISO(now - DAY));
-      } else if (filter === 'tomorrow') {
-        query = query.gte('created_at', pktStartISO(now + DAY)).lte('created_at', pktEndISO(now + DAY));
-      } else if (filter === 'last7') {
-        query = query.gte('created_at', pktStartISO(now - 7 * DAY)).lte('created_at', pktEndISO(now));
-      } else if (filter === 'last30') {
-        query = query.gte('created_at', pktStartISO(now - 30 * DAY)).lte('created_at', pktEndISO(now));
-      } else if (filter === 'custom') {
-        // Strict date-to-date requirement: do not load all-time orders when dates are missing
-        if (!startDate || !endDate) {
-          setOrders([]);
-          setTotalRows(0);
-          setIsRefreshing(false);
-          return;
-        }
-        query = query.gte('created_at', pktStartISOFromYMD(startDate)).lte('created_at', pktEndISOFromYMD(endDate));
-      }
-
-      query = query.range(from, to);
-
-      const { data, error, count } = await query;
-      if (error) throw error;
-      if (data) {
-        const mapped = data.map(mapOrderRow);
-        setOrders(mapped);
-        const total = count ?? mapped.length;
-        setTotalRows(total);
-        // ── Cache write ─────────────────────────────────────────────────
-        const cacheKey = buildOrdersCacheKey(filter, startDate, endDate, page, rpp, tab, stFilter);
-        setCachedOrders(cacheKey, mapped, total);
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load orders');
-    } finally {
-      setIsRefreshing(false);
+    if (result) {
+      setCachedOrders(cacheKey, result.orders, result.totalCount);
     }
   };
 
   useEffect(() => {
     if (!isInitialized) return;
-    if (selectedCustomer) return;
-    if (searchQuery.trim()) return;
+    if (selectedCustomer || searchQuery.trim()) {
+      isFirstFetch.current = false;
+      return;
+    }
 
     if (dateFilter === 'custom' && (!customStartDate || !customEndDate)) {
       setOrders([]);
@@ -571,7 +562,14 @@ export function useOrderLogState({
       setCurrentPage(1);
       fetchOrdersByDate(dateFilter, customStartDate, customEndDate, 1, rowsPerPage, activeTab, statusFilter);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isInitialized, dateFilter, customStartDate, customEndDate, activeTab, statusFilter]);
+
+  useEffect(() => {
+    if (!isInitialized || !selectedCustomer || searchQuery.trim()) return;
+    fetchOrdersForCustomer(selectedCustomer, activeTab, statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, statusFilter]);
 
   const goToPage = (page: number) => {
     setCurrentPage(page);
