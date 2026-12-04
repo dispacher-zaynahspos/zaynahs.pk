@@ -63,12 +63,16 @@ function buildSafeMailtoHref(email: string, subject: string, body: string): stri
   let safeBody = encodeURIComponent(body);
   // Prevent OS/Mail client URL overflow on huge 25+ item orders
   if (safeBody.length > 1650) {
-    const trimmed = body.slice(0, 950) + '\n...\n(Full items list available on store order link)';
+    const trimmed = body.slice(0, 950) + '\n...\n(Full items list available on your store order link)';
     safeBody = encodeURIComponent(trimmed);
   }
   return `mailto:${safeEmail}?subject=${safeSubject}&body=${safeBody}`;
 }
 
+/**
+ * CUSTOMER -> STORE Checkout WhatsApp Message (Customer POV).
+ * Uses `settings.whatsapp_greeting` and `settings.whatsapp_footer`.
+ */
 export const generateWhatsAppMessage = (
   items: CartItem[],
   settings: StoreSettings
@@ -139,11 +143,15 @@ export interface AbandonedCartWhatsAppInput {
   items: Array<GenericLineItem>;
 }
 
+/**
+ * ADMIN -> CUSTOMER Abandoned Cart Recovery Message (strictly Admin/Store Team POV).
+ * Never reuses customer checkout `settings.whatsapp_footer`.
+ */
 export const formatAbandonedCartRecoveryMessage = (
   cart: AbandonedCartWhatsAppInput,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null
 ): { storeName: string; subject: string; message: string } => {
-  const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'our store';
+  const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store';
   const symbol = settings?.currency_symbol || 'Rs.';
   const customerName = cart.customerName?.trim() || 'Customer';
   const itemLines = formatContactItemLines(cart.items || [], symbol);
@@ -153,29 +161,32 @@ export const formatAbandonedCartRecoveryMessage = (
   const addressStr = [cart.customerAddress?.trim(), cart.customerCity?.trim()].filter(Boolean).join(', ');
 
   const lines = [
-    `Hello ${customerName}!`,
-    `We saved the items in your cart at ${storeName}:`,
+    `Assalam-o-Alaikum ${customerName}! This is the *${storeName} Team*.`,
+    `We noticed you left these items in your shopping cart:`,
     '',
     ...(itemLines.length > 0 ? itemLines : ['• Saved cart items']),
     '',
-    `Total Estimated Value: ${formatPrice(cart.subtotal, symbol)}`,
-    ...(addressStr ? [`Delivery Area: ${addressStr}`] : []),
-    ...(recoveryUrl ? [`Complete your order: ${recoveryUrl}`] : []),
+    `Estimated Total: ${formatPrice(cart.subtotal, symbol)}`,
+    ...(addressStr ? [`Delivery Address: ${addressStr}`] : []),
+    ...(recoveryUrl ? [`Complete your order here: ${recoveryUrl}`] : []),
     '',
-    settings?.whatsapp_footer?.trim() || 'Reply here or click the link above and we will dispatch your order right away!',
+    `Reply YES or complete your order via the link above, and our team will pack and dispatch it right away!`,
+    '',
+    `Warm regards,`,
+    `${storeName} Team`,
   ];
 
   const shortRef = cart.sessionId ? ` (#${cart.sessionId.replace('cs_', '').slice(0, 8)})` : '';
   return {
     storeName,
-    subject: `Your saved cart at ${storeName}${shortRef}`,
+    subject: `Complete your saved cart at ${storeName}${shortRef}`,
     message: lines.join('\n'),
   };
 };
 
 export const buildAbandonedCartWhatsAppURL = (
   cart: AbandonedCartWhatsAppInput,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null
 ): string => {
   const { message } = formatAbandonedCartRecoveryMessage(cart, settings);
   return buildWhatsAppURL(cart.customerPhone || '', message);
@@ -183,7 +194,7 @@ export const buildAbandonedCartWhatsAppURL = (
 
 export const buildAbandonedCartEmailURL = (
   cart: AbandonedCartWhatsAppInput,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null,
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null,
   emailOverride?: string | null
 ): string => {
   const email = (emailOverride ?? cart.customerEmail ?? '').trim();
@@ -192,11 +203,15 @@ export const buildAbandonedCartEmailURL = (
   return buildSafeMailtoHref(email, subject, message);
 };
 
+/**
+ * ADMIN -> CUSTOMER Order Update / Follow-up Message (strictly Admin/Store Team POV).
+ * Never reuses customer checkout `settings.whatsapp_footer`.
+ */
 export function formatOrderContactMessage(
   order: Order,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null
 ): { storeName: string; subject: string; message: string } {
-  const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'our store';
+  const storeName = settings?.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store';
   const symbol = settings?.currency_symbol || 'Rs.';
   const customerName = order.customer_name?.trim() || 'Customer';
   const fields = extractStructuredNotesFields(order.notes);
@@ -223,8 +238,7 @@ export function formatOrderContactMessage(
   ];
 
   const lines = [
-    `Hello ${customerName},`,
-    `Here are the details for your ${storeName} Order #${order.order_number} (Status: ${statusLabel}):`,
+    `Assalam-o-Alaikum ${customerName}! This is the *${storeName} Team* contacting you regarding your Order #${order.order_number} (Status: ${statusLabel}):`,
     '',
     ...(itemLines.length > 0 ? itemLines : ['• Order items']),
     '',
@@ -234,9 +248,12 @@ export function formatOrderContactMessage(
     ...(order.tracking_number
       ? [`Courier${order.courier_name ? ` (${order.courier_name})` : ''} Tracking #: ${order.tracking_number}`]
       : []),
-    ...(orderTrackUrl ? [`Track Order: ${orderTrackUrl}`] : []),
+    ...(orderTrackUrl ? [`Track your order: ${orderTrackUrl}`] : []),
     '',
-    settings?.whatsapp_footer?.trim() || `Thank you for shopping with ${storeName}!`,
+    `Please reply if you need any updates or assistance with your order.`,
+    '',
+    `Warm regards,`,
+    `${storeName} Team`,
   ];
 
   return {
@@ -248,7 +265,7 @@ export function formatOrderContactMessage(
 
 export const buildOrderWhatsAppURL = (
   order: Order,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null
 ): string => {
   if (!order.customer_phone) return '';
   const { message } = formatOrderContactMessage(order, settings);
@@ -257,7 +274,7 @@ export const buildOrderWhatsAppURL = (
 
 export const buildOrderEmailURL = (
   order: Order,
-  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'whatsapp_footer' | 'store_url'> | null,
+  settings?: Pick<StoreSettings, 'store_name' | 'currency_symbol' | 'store_url'> | null,
   emailOverride?: string | null
 ): string => {
   const fields = extractStructuredNotesFields(order.notes);
@@ -266,3 +283,69 @@ export const buildOrderEmailURL = (
   const { subject, message } = formatOrderContactMessage(order, settings);
   return buildSafeMailtoHref(email, subject, message);
 };
+
+/**
+ * ADMIN -> CUSTOMER direct WhatsApp/Email outreach (Customers Directory, Leads, Contact Replies).
+ */
+export function buildAdminCustomerDirectWhatsAppURL(
+  customer: { name?: string | null; phone?: string | null },
+  storeName?: string | null
+): string {
+  if (!customer.phone) return '';
+  const brand = (storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const who = customer.name?.trim() || 'Valued Customer';
+  const msg = `Assalam-o-Alaikum ${who}! This is the ${brand} Team reaching out to assist you.\nPlease let us know if you need help with any product or order.\n\nWarm regards,\n${brand} Team`;
+  return buildWhatsAppURL(customer.phone, msg);
+}
+
+export function buildAdminCustomerDirectEmailURL(
+  customer: { name?: string | null; email?: string | null },
+  storeName?: string | null
+): string {
+  const email = (customer.email || '').trim();
+  if (!email.includes('@')) return '';
+  const brand = (storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const who = customer.name?.trim() || 'Valued Customer';
+  const body = `Assalam-o-Alaikum ${who},\n\nThis is the ${brand} Team reaching out to assist you.\nPlease let us know if you need any help with products, sizing, or orders.\n\nWarm regards,\n${brand} Team`;
+  return buildSafeMailtoHref(email, `Hello from ${brand}`, body);
+}
+
+export function buildAdminLeadWhatsAppURL(
+  lead: { name?: string | null; phone?: string | null; source_type?: string | null },
+  storeName?: string | null
+): string {
+  if (!lead.phone) return '';
+  const brand = (storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const who = lead.name?.trim() || 'there';
+  const isCheckout = lead.source_type === 'checkout' || lead.source_type === 'order';
+  const msg = isCheckout
+    ? `Assalam-o-Alaikum ${who}! This is the ${brand} Team. We noticed you visited our checkout recently — let us know if you would like us to confirm your order or share our latest offers.\n\nWarm regards,\n${brand} Team`
+    : `Assalam-o-Alaikum ${who}! This is the ${brand} Team. Thank you for connecting with us! Let us know if you would like any help claiming your offer or placing your order.\n\nWarm regards,\n${brand} Team`;
+  return buildWhatsAppURL(lead.phone, msg);
+}
+
+export function buildAdminLeadEmailURL(
+  emailRaw?: string | null,
+  storeName?: string | null,
+  name?: string | null
+): string {
+  const email = (emailRaw || '').trim();
+  if (!email.includes('@')) return '';
+  const brand = (storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const who = name?.trim() || 'Valued Customer';
+  const body = `Assalam-o-Alaikum ${who},\n\nThank you for subscribing to ${brand}! We would love to share our latest collections and exclusive offers with you.\nLet us know if you need any assistance.\n\nWarm regards,\n${brand} Team`;
+  return buildSafeMailtoHref(email, `Special Offers from ${brand}`, body);
+}
+
+export function buildAdminContactReplyEmailURL(
+  msg: { name?: string | null; email?: string | null; subject?: string | null },
+  storeName?: string | null
+): string {
+  const email = (msg.email || '').trim();
+  if (!email.includes('@')) return '';
+  const brand = (storeName || process.env.NEXT_PUBLIC_BRAND_NAME || 'Our Store').trim();
+  const who = msg.name?.trim() || 'Customer';
+  const subj = msg.subject?.trim() ? `Re: ${msg.subject.trim()} — ${brand}` : `Reply from ${brand} Support`;
+  const body = `Assalam-o-Alaikum ${who},\n\nThank you for contacting ${brand}${msg.subject ? ` regarding "${msg.subject.trim()}"` : ''}.\n\n[Write your reply here]\n\nWarm regards,\n${brand} Support Team`;
+  return buildSafeMailtoHref(email, subj, body);
+}

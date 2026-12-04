@@ -1,7 +1,7 @@
 import React from 'react';
 import { Calendar, ShoppingBag, Trash2, MessageSquare, Phone, Mail, Users } from '@/components/common/Icons';
 import EmptyState from '@/components/common/EmptyState';
-import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { formatPrice, buildAdminCustomerDirectWhatsAppURL, buildAdminCustomerDirectEmailURL } from '@/lib/utils/whatsapp';
 import { CustomerRecord } from './types';
 
 interface CustomerBuyersTableProps {
@@ -89,7 +89,7 @@ export default function CustomerBuyersTable({
                         <Trash2 className="h-4 w-4" />
                       </button>
                       {customer.phone ? (
-                        <a href={`https://wa.me/${cleanWhatsAppPhone(customer.phone)}`} target="_blank" rel="noopener noreferrer"
+                        <a href={buildAdminCustomerDirectWhatsAppURL(customer)} target="_blank" rel="noopener noreferrer"
                           className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                           title="Chat on WhatsApp">
                           <MessageSquare className="h-4 w-4" />
@@ -111,7 +111,7 @@ export default function CustomerBuyersTable({
                         </div>
                       )}
                       {customer.email ? (
-                        <a href={`mailto:${customer.email}`}
+                        <a href={buildAdminCustomerDirectEmailURL(customer) || `mailto:${customer.email}`}
                           className="h-8 w-8 rounded-lg bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                           title="Send Email">
                           <Mail className="h-4 w-4" />
@@ -170,7 +170,7 @@ export default function CustomerBuyersTable({
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
                 {customer.phone ? (
-                  <a href={`https://wa.me/${cleanWhatsAppPhone(customer.phone)}`} target="_blank" rel="noopener noreferrer"
+                  <a href={buildAdminCustomerDirectWhatsAppURL(customer)} target="_blank" rel="noopener noreferrer"
                     className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white text-[10px] font-bold transition-all">
                     <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
                   </a>
@@ -180,7 +180,7 @@ export default function CustomerBuyersTable({
                   </div>
                 )}
                 {customer.email ? (
-                  <a href={`mailto:${customer.email}`}
+                  <a href={buildAdminCustomerDirectEmailURL(customer) || `mailto:${customer.email}`}
                     className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white text-[10px] font-bold transition-all">
                     <Mail className="h-3.5 w-3.5" /> Email
                   </a>

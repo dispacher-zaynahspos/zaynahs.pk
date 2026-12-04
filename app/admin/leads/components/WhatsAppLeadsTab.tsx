@@ -7,7 +7,7 @@ import {
 import EmptyState from '@/components/common/EmptyState';
 import AdminDateFilter from '@/components/admin/shared/AdminDateFilter';
 import { WhatsAppSubscriber } from '@/lib/types';
-import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { buildAdminLeadWhatsAppURL } from '@/lib/utils/whatsapp';
 
 interface WhatsAppLeadsTabProps {
   filteredLeads: WhatsAppSubscriber[];
@@ -34,13 +34,7 @@ export default function WhatsAppLeadsTab({
   handleCopyLead,
   getCleanPhone,
 }: WhatsAppLeadsTabProps) {
-  const getWhatsAppURL = (lead: WhatsAppSubscriber) => {
-    const phone = cleanWhatsAppPhone(lead.phone);
-    const greeting = lead.name ? `Dear ${lead.name}` : 'Hello';
-    const storeName = process.env.NEXT_PUBLIC_BRAND_NAME || 'our store';
-    const message = `${greeting}, thank you for subscribing at ${storeName}! We noticed you claimed a special coupon on our store. Let us know if you need any assistance placing your order.`;
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-  };
+  const getWhatsAppURL = (lead: WhatsAppSubscriber) => buildAdminLeadWhatsAppURL(lead);
 
   return (
     <>

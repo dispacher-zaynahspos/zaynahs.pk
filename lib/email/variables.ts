@@ -232,8 +232,8 @@ export async function buildVariables(emailType: string, data: EmailVariableData)
   let customerWhatsappUrl = '';
   if (cleanCustomerPhone) {
     const adminToCustomerMsg = orderId
-      ? `Salam ${customerName}! We have received your Order #${orderId} on ${brandName}.`
-      : `Salam ${customerName}! Contacting you regarding your order on ${brandName}.`;
+      ? `Assalam-o-Alaikum ${customerName}! This is the ${brandName} Team contacting you regarding your Order #${orderId}.`
+      : `Assalam-o-Alaikum ${customerName}! This is the ${brandName} Team contacting you regarding your order.`;
     customerWhatsappUrl = `https://wa.me/${cleanCustomerPhone}?text=${encodeURIComponent(adminToCustomerMsg)}`;
   }
 

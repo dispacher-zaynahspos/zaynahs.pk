@@ -2,7 +2,7 @@ import React from 'react';
 import { Calendar, MessageSquare, Phone, Trash2, Users } from '@/components/common/Icons';
 import EmptyState from '@/components/common/EmptyState';
 import { WhatsAppSubscriber } from '@/lib/types';
-import { cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { buildAdminLeadWhatsAppURL } from '@/lib/utils/whatsapp';
 
 interface CustomerLeadsTableProps {
   leads: WhatsAppSubscriber[];
@@ -58,7 +58,7 @@ export default function CustomerLeadsTable({
                   </td>
                   <td className="py-4 px-6">
                     <div className="flex items-center justify-center gap-2">
-                      <a href={`https://wa.me/${cleanWhatsAppPhone(lead.phone)}`} target="_blank" rel="noopener noreferrer"
+                      <a href={buildAdminLeadWhatsAppURL(lead)} target="_blank" rel="noopener noreferrer"
                         className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                         title="Chat on WhatsApp">
                         <MessageSquare className="h-4 w-4" />
@@ -102,7 +102,7 @@ export default function CustomerLeadsTable({
                 </div>
               </div>
               <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-800/60">
-                <a href={`https://wa.me/${cleanWhatsAppPhone(lead.phone)}`} target="_blank" rel="noopener noreferrer"
+                <a href={buildAdminLeadWhatsAppURL(lead)} target="_blank" rel="noopener noreferrer"
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white text-[10px] font-bold transition-all">
                   <MessageSquare className="h-3.5 w-3.5" /> WhatsApp
                 </a>

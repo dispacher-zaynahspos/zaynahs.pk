@@ -6,7 +6,7 @@ import { Modal } from '@/components/common/Modal';
 import TableThumbnail from '@/components/admin/TableThumbnail';
 import ImagePreviewModal from '@/components/admin/ImagePreviewModal';
 import { Order, StoreSettings, CartItem } from '@/lib/types';
-import { formatPrice, cleanWhatsAppPhone } from '@/lib/utils/whatsapp';
+import { formatPrice, buildOrderWhatsAppURL } from '@/lib/utils/whatsapp';
 import { getItemVariant } from '@/lib/utils/formatVariant';
 import { 
   Package, 
@@ -210,12 +210,8 @@ export function OrderQuickViewModal({
 
   const fullAddress = [parsedAddress, parsedCity].filter(Boolean).join(', ');
 
-  // WhatsApp link for customer
-  const cleanPhone = cleanWhatsAppPhone(order.customer_phone || '');
-  const storeBrandName = settings.store_name || process.env.NEXT_PUBLIC_BRAND_NAME || 'our store';
-  const whatsAppUrl = cleanPhone 
-    ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hello ${order.customer_name || 'Customer'}! Regarding your order ${order.order_number} on ${storeBrandName}...`)}`
-    : null;
+  // Admin -> Customer WhatsApp link (full order details, Admin POV)
+  const whatsAppUrl = order.customer_phone ? buildOrderWhatsAppURL(order, settings) || null : null;
 
   const handleOpenFullOrder = () => {
     if (typeof window !== 'undefined') {

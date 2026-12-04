@@ -3,6 +3,7 @@
 import React from 'react';
 import { Mail, Calendar, Trash2, Copy } from '@/components/common/Icons';
 import { EmailSubscriber } from '@/lib/types';
+import { buildAdminLeadEmailURL } from '@/lib/utils/whatsapp';
 
 interface EmailSubscribersTabProps {
   filteredEmailSubs: EmailSubscriber[];
@@ -92,7 +93,7 @@ export default function EmailSubscribersTab({
                     <td className="py-4 px-6">
                       <div className="flex items-center justify-center gap-2">
                         <a
-                          href={`mailto:${sub.email}`}
+                          href={buildAdminLeadEmailURL(sub.email) || `mailto:${sub.email}`}
                           className="h-9 w-9 rounded-xl bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white flex items-center justify-center transition-all cursor-pointer"
                           title="Send email"
                         >
@@ -158,7 +159,7 @@ export default function EmailSubscribersTab({
                 </div>
                 <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-800/60">
                   <a
-                    href={`mailto:${sub.email}`}
+                    href={buildAdminLeadEmailURL(sub.email) || `mailto:${sub.email}`}
                     className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white text-[10px] font-bold transition-all"
                   >
                     <Mail className="h-3.5 w-3.5" /> Email

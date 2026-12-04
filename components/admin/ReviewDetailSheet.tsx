@@ -72,19 +72,27 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
   const productSlug = review.productName?.toLowerCase().replace(/\s+/g, '-') || '';
   const productUrl = `${siteUrl}/product/${productSlug}`;
 
-  const mailSubject = `Regarding Your Review on ${review.productName || 'Our Product'}`;
-  const mailBody = [
-    `Hi ${review.customer_name},`,
+  const mailSubject = `Thank you for your review on ${review.productName || storeName || 'Our Store'}`;
+  const mailBodyText = [
+    `Assalam-o-Alaikum ${review.customer_name},`,
     '',
-    `Thank you for your feedback on '${review.productName || 'Our Product'}' (${productUrl}).`,
-    '',
-    review.comment ? `Your Review: '${review.comment}'` : '',
+    `This is the ${storeName || 'Store'} Team. Thank you for sharing your review on '${review.productName || 'Our Product'}' (${productUrl}).`,
+    ...(review.comment ? ['', `Your Review: "${review.comment}"`] : []),
     '',
     'Best regards,',
-    storeName || 'Our Store Team'
-  ].filter(Boolean).join('%0D%0A');
+    `${storeName || 'Our Store'} Team`,
+  ].join('\n');
 
-  const mailtoHref = `mailto:${review.customer_email}?subject=${encodeURIComponent(mailSubject)}&body=${mailBody}`;
+  const mailtoHref = `mailto:${encodeURIComponent(review.customer_email || '')}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBodyText)}`;
+  const whatsappReviewText = [
+    `Assalam-o-Alaikum ${review.customer_name},`,
+    '',
+    `This is the ${storeName || 'Store'} Team. Thank you for your review on *${review.productName || 'our product'}*!`,
+    ...(review.comment ? [`Your feedback: "${review.comment}"`] : []),
+    '',
+    `Warm regards,`,
+    `${storeName || 'Our Store'} Team`,
+  ].join('\n');
 
   const reviewId = `#ZE-REV-${review.id.slice(0, 4).toUpperCase()}`;
 
@@ -271,7 +279,7 @@ export default function ReviewDetailSheet({ review, onClose, onApprove, onHide, 
                 <p className="text-gray-900 dark:text-white flex items-center gap-1.5">
                   <span className="text-gray-400 font-medium">&bull; WhatsApp:</span>
                    <a
-                    href={`https://wa.me/${cleanWhatsAppPhone(review.customer_phone)}?text=${encodeURIComponent(`Hi ${review.customer_name},%0D%0A%0D%0AThank you for your review on ${review.productName || 'our product'}.%0D%0A%0D%0A${review.comment ? `Your feedback: '${review.comment}'%0D%0A%0D%0A` : ''}Best regards,%0D%0A${storeName || 'Our Store Team'}`)}`}
+                    href={`https://wa.me/${cleanWhatsAppPhone(review.customer_phone)}?text=${encodeURIComponent(whatsappReviewText)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="text-[#10b981] hover:underline font-semibold flex items-center gap-1"

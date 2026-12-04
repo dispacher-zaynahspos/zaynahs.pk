@@ -11,6 +11,7 @@ import {
   type ContactMessage,
 } from '@/lib/services/contact-messages';
 import { toast } from 'sonner';
+import { buildAdminContactReplyEmailURL } from '@/lib/utils/whatsapp';
 
 export default function AdminMessagesPage() {
   const { confirm } = useConfirm();
@@ -105,7 +106,7 @@ export default function AdminMessagesPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm text-gray-900 dark:text-white">{m.name}</span>
-                    <a href={`mailto:${m.email}`} className="text-xs text-[#e94560] hover:underline">{m.email}</a>
+                    <a href={buildAdminContactReplyEmailURL(m) || `mailto:${m.email}`} className="text-xs text-[#e94560] hover:underline">{m.email}</a>
                     <span className="text-[11px] text-gray-400">{new Date(m.created_at).toLocaleString()}</span>
                   </div>
                   {m.subject && <p className="mt-1 text-xs font-semibold text-gray-700 dark:text-gray-300">{m.subject}</p>}
