@@ -3,7 +3,6 @@
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { pktStartISO } from '@/lib/utils/dateFilters';
 import { toast } from 'sonner';
 import { useOrderNotification } from '@/lib/hooks/useOrderNotification';
 import { useSettings } from '@/lib/hooks/useSettings';
@@ -66,23 +65,10 @@ function AdminLayoutContent({
       // ignore local storage errors
     }
 
-    // Fetch admin user email for profile card
-    async function loadAdminUser() {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user?.email) {
-          setAdminEmail(user.email);
-        }
-      } catch (e) {
-        // ignore
-      }
-    }
-    loadAdminUser();
-
     return () => {
       document.body.classList.remove('admin-shell');
     };
-  }, [pathname, searchParams, supabase]);
+  }, [pathname, searchParams]);
 
   // Global shortcut: Cmd+K / Ctrl+K opens Command Palette
   useEffect(() => {
@@ -137,59 +123,27 @@ function AdminLayoutContent({
     };
   }, []);
 
-  // 📊 Live Today's counts for header, sidebar, mobile tab bar & command palette
+  // 📊 Live Today's counts + admin profile email via same-origin /api/admin/counts
   const [todayCounts, setTodayCounts] = useState<Record<string, number>>({});
   const [aiEnabled, setAiEnabled] = useState(false);
 
   const fetchTodayCounts = useCallback(async () => {
     try {
-      const startISO = pktStartISO();
-      const sb = createClient();
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) return;
-
-      const [ordersRes, pendingRes, leadsRes, cartsRes, pendingCartsRes, settingsFetch] =
-        await Promise.all([
-          sb
-            .from('orders')
-            .select('id', { count: 'exact', head: true })
-            .gte('created_at', startISO)
-            .is('deleted_at', null)
-            .not('status', 'in', '("trash","deleted")'),
-          sb
-            .from('orders')
-            .select('id', { count: 'exact', head: true })
-            .gte('created_at', startISO)
-            .is('deleted_at', null)
-            .not('status', 'in', '("trash","deleted")')
-            .in('status', ['pending', 'placed']),
-          sb
-            .from('whatsapp_subscribers')
-            .select('id', { count: 'exact', head: true })
-            .gte('created_at', startISO)
-            .is('deleted_at', null),
-          sb
-            .from('abandoned_carts')
-            .select('id', { count: 'exact', head: true })
-            .gte('last_activity', startISO),
-          sb
-            .from('abandoned_carts')
-            .select('id', { count: 'exact', head: true })
-            .gte('last_activity', startISO)
-            .eq('email_sent', false)
-            .eq('order_placed', false),
-          fetch('/api/ai-check')
-            .then((r) => r.json())
-            .catch(() => ({ ai_enabled: false })),
-        ]);
-      setTodayCounts({
-        orders: ordersRes?.count ?? 0,
-        pending: pendingRes?.count ?? 0,
-        leads: leadsRes?.count ?? 0,
-        carts: cartsRes?.count ?? 0,
-        pendingCarts: pendingCartsRes?.count ?? 0,
+      const res = await fetch('/api/admin/counts', {
+        cache: 'no-store',
+        credentials: 'same-origin',
       });
-      setAiEnabled(settingsFetch?.ai_enabled || false);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.counts) {
+        setTodayCounts(data.counts);
+      }
+      if (typeof data?.ai_enabled === 'boolean') {
+        setAiEnabled(data.ai_enabled);
+      }
+      if (data?.adminEmail) {
+        setAdminEmail((prev) => prev || data.adminEmail);
+      }
     } catch (err) {
       console.warn(
         'Network issue while fetching admin badges (connection closed or blocked). Retrying next time...',

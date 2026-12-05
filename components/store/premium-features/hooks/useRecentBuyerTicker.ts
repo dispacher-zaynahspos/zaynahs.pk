@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { StoreSettings, Product } from '@/lib/types';
 import { isFeatureEnabled } from '@/lib/features/premium';
-import { getProductsClient } from '@/lib/services/products-client';
+import { getCachedSearchCatalog } from '@/lib/services/product-search/catalog-cache';
 import { getRecentBuyersPublic, type RecentBuyer } from '@/lib/services/orders/recent';
 
 interface UseRecentBuyerTickerProps {
@@ -24,8 +24,8 @@ export function useRecentBuyerTicker({ settings, isCheckout }: UseRecentBuyerTic
 
     const loadProducts = async () => {
       try {
-        const data = await getProductsClient(undefined, 25);
-        setProducts(data);
+        const data = await getCachedSearchCatalog();
+        setProducts(data.slice(0, 25));
       } catch (err) {
         console.error('Failed to load products for ticker:', err);
       }

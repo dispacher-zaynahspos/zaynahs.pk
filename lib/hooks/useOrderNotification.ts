@@ -29,15 +29,19 @@ export function useOrderNotification() {
     let mounted = true;
 
     const init = async () => {
-      // Seed the latest 200 order IDs before subscribing so existing orders never chime on reconnect
+      // Seed the latest 200 order IDs via same-origin server endpoint so existing
+      // orders never chime on reconnect and mobile networks never hit supabase.co QUIC blocks.
       try {
-        const { data } = await supabase
-          .from('orders')
-          .select('id')
-          .order('created_at', { ascending: false })
-          .limit(200);
-        if (data && mounted) {
-          data.forEach((row) => playedOrderIds.current.add(row.id));
+        const res = await fetch('/api/admin/counts?includeOrderIds=1', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          const body = await res.json();
+          const ids: string[] = Array.isArray(body?.recentOrderIds) ? body.recentOrderIds : [];
+          if (mounted) {
+            ids.forEach((id) => playedOrderIds.current.add(id));
+          }
         }
       } catch {}
 

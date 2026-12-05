@@ -57,8 +57,8 @@ export function NavbarMobileDrawer({
     let cancelled = false;
     (async () => {
       try {
-        const { getProductsClient } = await import('@/lib/services/products-client');
-        const data = await getProductsClient();
+        const { getCachedSearchCatalog } = await import('@/lib/services/product-search/catalog-cache');
+        const data = await getCachedSearchCatalog();
         const picks = data.filter((p) => p.is_featured).slice(0, 4);
         cachedFeatured = picks.length > 0 ? picks : data.slice(0, 4);
         if (!cancelled) setFeatured(cachedFeatured);
