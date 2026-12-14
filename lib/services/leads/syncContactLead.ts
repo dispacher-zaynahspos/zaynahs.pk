@@ -19,10 +19,9 @@ export function cleanContactPhone(raw?: string | null): string {
   const trimmed = (raw || '').trim();
   const digits = trimmed.replace(/\D/g, '');
   if (digits.length < 7) return '';
-  if (isValidPkMobile(trimmed)) return normalizePkPhone(trimmed);
-  return normalizePkPhone(trimmed).length === 11 && /^03[0-4]/.test(normalizePkPhone(trimmed))
-    ? normalizePkPhone(trimmed)
-    : digits.slice(0, 15);
+  const national = normalizePkPhone(trimmed);
+  if (isValidPkMobile(trimmed)) return national;
+  return national.length === 11 && national.startsWith('03') ? national : digits.slice(0, 15);
 }
 
 export function hasMeaningfulContact(input: {

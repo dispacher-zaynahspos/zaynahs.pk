@@ -89,7 +89,7 @@ export default function PhoneInput({
               role="tooltip"
               className="absolute left-0 top-5 z-30 w-56 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-[#16162a] p-3 text-left text-[11px] font-medium normal-case tracking-normal text-gray-600 dark:text-gray-300 shadow-xl"
             >
-              Valid: 0300 1234567 (11 digits, 03 se shuru). Ye number order confirmation aur courier call ke liye use hoga.
+              Valid: 0300 1234567 (11 digits, 03 se shuru). Jazz, Zong, Ufone, Telenor, Warid, SCOM — sab networks. Ye number order confirmation aur courier call ke liye use hoga.
             </span>
           )}
         </button>
@@ -151,7 +151,7 @@ export default function PhoneInput({
         <p id={errId} className="mt-1 text-[11px] font-semibold text-red-500">{shownError}</p>
       ) : (
         <p id={helpId} className="mt-1 text-[11px] font-medium text-gray-400">
-          Sirf 11 digits, 03XX se shuru. Order updates WhatsApp par aayenge.
+          Sirf 11 digits, 03XX se shuru (0300, 0333, 0370 — sab chalega). Order updates WhatsApp par aayenge.
         </p>
       )}
     </div>

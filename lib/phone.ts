@@ -6,9 +6,14 @@
  *   national: 03XXXXXXXXX          (11 digits, mobile)
  *   E.164:    +923XXXXXXXXX        (13 chars)
  *
- * Valid PK mobile prefixes are 030x–034x (Jazz/Warid/Zong/Ufone/Telenor/SCOM),
- * so the national number always matches ^03[0-4]\d{8}$.
+ * Any Pakistani mobile number is `03` + 9 digits: 030x (Jazz), 031x (Zong),
+ * 032x (Warid), 033x (Ufone), 034x (Telenor), 035x (SCOM), plus newer
+ * allocations such as 037x — so every operator/sim in 030–039 must pass.
+ * The national number therefore matches ^03\d{9}$.
  */
+
+/** Single source of truth for a complete PK mobile number (national form). */
+export const PK_MOBILE_RE = /^03\d{9}$/;
 
 /** Strip everything except digits. */
 export function digitsOnly(input: string | null | undefined): string {
@@ -43,16 +48,15 @@ export function normalizePkPhone(input: string | null | undefined): string {
   return clean.slice(0, 11);
 }
 
-/** True if the input is a complete, valid PK mobile number. */
+/** True if the input is a complete, valid PK mobile number (any network 030–039). */
 export function isValidPkMobile(input: string | null | undefined): boolean {
-  const national = normalizePkPhone(input);
-  return /^03[0-4]\d{8}$/.test(national);
+  return PK_MOBILE_RE.test(normalizePkPhone(input));
 }
 
 /** Convert to E.164 (`+923XXXXXXXXX`). Returns '' if not a valid mobile. */
 export function toE164Pk(input: string | null | undefined): string {
   const national = normalizePkPhone(input);
-  if (!/^03[0-4]\d{8}$/.test(national)) return '';
+  if (!PK_MOBILE_RE.test(national)) return '';
   return '+92' + national.slice(1);
 }
 
