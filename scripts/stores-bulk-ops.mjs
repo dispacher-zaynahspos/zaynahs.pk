@@ -63,6 +63,10 @@ function loadAllStores() {
       supabaseKey: env.SUPABASE_SERVICE_ROLE_KEY,
       cfZone: env.CLOUDFLARE_ZONE_ID,
       cfToken: env.CLOUDFLARE_API_TOKEN,
+      cfAccount: (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID || '').trim(),
+      // Mode A = Cloudflare Workers (needs R2 + account-level Workers access).
+      // Mode B = legacy Vercel; worker configs exist but must NOT be deployed.
+      modeA: env.R2_UPLOAD_ENABLED === 'true' && Boolean(env.R2_IMAGES_BUCKET),
       vercelProject: env.VERCEL_PROJECT_NAME,
       vercelToken: env.VERCEL_TOKEN || env.VERCEL_API_TOKEN,
       vercelTeam: env.VERCEL_TEAM_ID,
@@ -145,9 +149,16 @@ async function runDeployWorkers() {
       execSync(`node scripts/gen-worker-config.mjs --store=${store.name}`, { stdio: 'pipe', cwd: ROOT });
     } catch {}
 
-    if (fs.existsSync(configFile)) {
-      workerStores.push({ store, configFile });
+    if (!store.modeA) {
+      console.log(`ℹ️  [${store.name}] Legacy Vercel mode (R2 not enabled) — skipping Worker deploy.`);
+      continue;
     }
+    if (!fs.existsSync(configFile)) continue;
+    if (!store.cfToken || !store.cfAccount) {
+      console.warn(`⚠️  [${store.name}] Missing Cloudflare account token/id — skipping Worker deploy.`);
+      continue;
+    }
+    workerStores.push({ store, configFile });
   }
 
   if (workerStores.length === 0) {
@@ -167,12 +178,20 @@ async function runDeployWorkers() {
     throw err;
   }
 
-  // 3. Deploy worker for each target store with CI=true
+  // 3. Deploy worker for each target store with CI=true — ALWAYS with that
+  //    store's own API token/account so a shared ambient token can never
+  //    authenticate against the wrong Cloudflare account (RULE CRED-ENVBACKUP).
   for (const { store, configFile } of workerStores) {
     console.log(`▶ [${store.name}] Deploying Cloudflare Worker via Wrangler...`);
     const deployStart = Date.now();
+    const deployEnv = { ...process.env };
+    delete deployEnv.CF_API_TOKEN;
+    delete deployEnv.CLOUDFLARE_API_TOKEN;
+    delete deployEnv.CLOUDFLARE_ACCOUNT_ID;
+    deployEnv.CLOUDFLARE_API_TOKEN = store.cfToken;
+    deployEnv.CLOUDFLARE_ACCOUNT_ID = store.cfAccount;
     try {
-      execSync(`CI=true npx wrangler deploy --config "${configFile}"`, { stdio: 'inherit', cwd: ROOT });
+      execSync(`CI=true npx wrangler deploy --config "${configFile}"`, { stdio: 'inherit', cwd: ROOT, env: deployEnv });
       const deployElapsed = ((Date.now() - deployStart) / 1000).toFixed(1);
       console.log(`✅ [${store.name}] Worker deployed successfully in ${deployElapsed}s.\n`);
     } catch (err) {
